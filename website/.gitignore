@@ -1,0 +1,7 @@
+# Local runtime config (optional); defines window.APP_API_BASE
+public/app-config.js
+
+# Local environment overrides (not committed)
+.env*.local
+
+node_modules/*

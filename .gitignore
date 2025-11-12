@@ -1,0 +1,12 @@
+.vscode/
+.DS_Store
+.pytest_cache/
+*__pycache__/
+*.pyc
+.env
+**/.cmake/**   
+**.test
+**/build/*
+test.sh
+market/logs/*
+market-client/*

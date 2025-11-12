@@ -1,0 +1,3 @@
+[submodule "market/third-party/json"]
+	path = market/third-party/json
+	url = https://github.com/nlohmann/json.git
