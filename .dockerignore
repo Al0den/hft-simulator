@@ -1,0 +1,16 @@
+.git
+.github
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+build
+cmake-build*
+.env
+.cache
+.mypy_cache
+.pytest_cache
+website/node_modules
+website/.vite
+website/dist
+node_modules

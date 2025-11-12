@@ -6,7 +6,7 @@ Overview
 
 Commands
 - `npm run dev` — start Vite dev server at `http://localhost:5173`.
-- `npm run build` — production build to `dist/`.
+- `npm run build` — production build to `dist/` (Docker builds use this output and serve it via the FastAPI gateway).
 - `npm run preview` — preview the production build locally.
 
 Dev Setup

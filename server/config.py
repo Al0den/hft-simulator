@@ -15,6 +15,7 @@ class Settings:
     request_timeout: float = 2.5
     cookie_secure: bool = False
     cookie_samesite: str = "Lax"  # Lax|Strict|None
+    static_dir: str | None = None
 
     @staticmethod
     def _env_bool(name: str, default: bool) -> bool:
@@ -46,11 +47,12 @@ class Settings:
             users_store=os.getenv("GATEWAY_USERS_FILE", "./users.json"),
             admins_file=os.getenv("GATEWAY_ADMINS_FILE", "./admins.txt"),
             # Disable auth by default; can be re-enabled via env
-            enable_auth=Settings._env_bool("GATEWAY_ENABLE_AUTH", True),
+            enable_auth=Settings._env_bool("GATEWAY_ENABLE_AUTH", False),
             allowed_origins=Settings._env_list("GATEWAY_ALLOWED_ORIGINS"),
             request_timeout=timeout,
             cookie_secure=Settings._env_bool("GATEWAY_COOKIE_SECURE", False),
             cookie_samesite=os.getenv("GATEWAY_COOKIE_SAMESITE", "Lax"),
+            static_dir=os.getenv("GATEWAY_STATIC_DIR") or None,
         )
 
 
