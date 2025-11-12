@@ -46,7 +46,7 @@ class Settings:
             users_store=os.getenv("GATEWAY_USERS_FILE", "./users.json"),
             admins_file=os.getenv("GATEWAY_ADMINS_FILE", "./admins.txt"),
             # Disable auth by default; can be re-enabled via env
-            enable_auth=Settings._env_bool("GATEWAY_ENABLE_AUTH", True),
+            enable_auth=Settings._env_bool("GATEWAY_ENABLE_AUTH", False),
             allowed_origins=Settings._env_list("GATEWAY_ALLOWED_ORIGINS"),
             request_timeout=timeout,
             cookie_secure=Settings._env_bool("GATEWAY_COOKIE_SECURE", False),
