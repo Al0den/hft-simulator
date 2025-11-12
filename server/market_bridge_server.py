@@ -328,6 +328,8 @@ class UserRegistry:
     def __init__(self) -> None:
         self._by_uid: Dict[str, Tuple[UserEntry, CmdClient]] = {}
         self._lock = asyncio.Lock()
+        self._shared_login_task: Optional[asyncio.Task[None]] = None
+        self._shared_logged_in = False
 
     async def get_or_create(self, uid: Optional[str]) -> Tuple[UserEntry, CmdClient, bool]:
         # returns (entry, client, created)
@@ -369,12 +371,7 @@ class UserRegistry:
         uid = request.cookies.get(cookie_name)
         if not settings.enable_auth:
             # Fallback to shared client; ensure logged in once lazily
-            if not hasattr(self, "_shared_logged_in"):
-                try:
-                    # Try a login to unlock Market commands
-                    asyncio.create_task(self._ensure_shared_login())
-                except Exception:
-                    pass
+            self._ensure_shared_login()
             dummy = UserEntry(uid="shared", user="shared", session="shared", created_ts_ms=0, last_seen_ts_ms=0)
             return dummy, cmd
         # Enforce cookie presence
@@ -384,16 +381,29 @@ class UserRegistry:
         entry.last_seen_ts_ms = int(time.time() * 1000)
         return entry, client
 
-    async def _ensure_shared_login(self) -> None:
-        if getattr(self, "_shared_logged_in", False):
-            return
-        try:
-            rsp = await cmd.request("auth.login", {})
-            if rsp.get("payload", {}).get("status") == "ok":
-                self._shared_logged_in = True  # type: ignore
-                vlog("Shared CMD login ok", rsp.get("payload"))
-        except Exception as e:
-            vlog("Shared CMD login failed", {"error": str(e)})
+    def _ensure_shared_login(self) -> Optional[asyncio.Task[None]]:
+        if self._shared_logged_in:
+            return self._shared_login_task
+
+        if self._shared_login_task is None:
+            async def _login_once() -> None:
+                rsp = await cmd.request("auth.login", {})
+                payload = rsp.get("payload", {})
+                if payload.get("status") != "ok":
+                    raise RuntimeError(f"Shared CMD login rejected: {payload}")
+                self._shared_logged_in = True
+                vlog("Shared CMD login ok", payload)
+
+            task = asyncio.create_task(_login_once(), name="shared_cmd_login")
+            task.add_done_callback(self._log_shared_login_result)
+            self._shared_login_task = task
+
+        return self._shared_login_task
+
+    def _log_shared_login_result(self, task: asyncio.Task[None]) -> None:
+        exc = task.exception()
+        if exc is not None:
+            vlog("Shared CMD login failed", {"error": str(exc)})
 
 
 user_registry = UserRegistry()
