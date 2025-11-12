@@ -85,8 +85,10 @@ int main(int argc, char** argv) {
   if (autofill) {
     comms.set_autofill_enabled(true);
   }
-  const std::string cmd_path = "/tmp/hft_cmd.sock";
-  const std::string md_path  = "/tmp/hft_md.sock";
+  const char* cmd_env = std::getenv("HFT_CMD_SOCK");
+  const char* md_env = std::getenv("HFT_MD_SOCK");
+  const std::string cmd_path = (cmd_env && cmd_env[0]) ? std::string(cmd_env) : "/tmp/hft_cmd.sock";
+  const std::string md_path  = (md_env && md_env[0]) ? std::string(md_env)  : "/tmp/hft_md.sock";
   if (!comms.start(cmd_path, md_path, !no_log)) {
     std::cerr << "Failed to bind UDS sockets (" << cmd_path << ", " << md_path << ")\n";
     return 1;

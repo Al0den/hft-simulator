@@ -1,0 +1,37 @@
+version: "3.9"
+
+services:
+  market:
+    build:
+      context: .
+      dockerfile: docker/market.Dockerfile
+    image: hft-simulator/market:latest
+    environment:
+      HFT_CMD_SOCK: /ipc/hft_cmd.sock
+      HFT_MD_SOCK: /ipc/hft_md.sock
+    volumes:
+      - ipc-sockets:/ipc
+      - market-logs:/data/logs
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/gateway.Dockerfile
+    image: hft-simulator/gateway:latest
+    depends_on:
+      - market
+    environment:
+      CMD_SOCK: /ipc/hft_cmd.sock
+      MD_SOCK: /ipc/hft_md.sock
+      HFT_CMD_SOCK: /ipc/hft_cmd.sock
+      HFT_MD_SOCK: /ipc/hft_md.sock
+    volumes:
+      - ipc-sockets:/ipc
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  ipc-sockets:
+  market-logs:

@@ -24,6 +24,11 @@ This produces four CSVs in `out/`:
 - `orders.csv`
 - `pnl.csv`
 
+### Runtime configuration
+
+- `HFT_CMD_SOCK` — override the CMD Unix-domain socket path (default `/tmp/hft_cmd.sock`).
+- `HFT_MD_SOCK` — override the market-data socket path (default `/tmp/hft_md.sock`).
+
 ## How to Replay and Produce Visuals
 
 Requires Python 3 with `pandas`, `numpy`, and `matplotlib`.

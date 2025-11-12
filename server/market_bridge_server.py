@@ -44,18 +44,18 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Dict, Optional, Callable, List, Set
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from fastapi import Body, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from typing import Tuple
 
 from config import get_settings
 
-CMD_SOCK = os.environ.get("CMD_SOCK", "/tmp/hft_cmd.sock")
-MD_SOCK = os.environ.get("MD_SOCK", "/tmp/hft_md.sock")
 PROTOCOL_VERSION = "1.0"
 
 # Verbose logging flag (can be toggled via env or --verbose when run as script)
@@ -306,6 +306,23 @@ class UnicastHub:
 app = FastAPI(title="Market Bridge Server", version="0.1.0")
 
 settings = get_settings()
+
+CMD_SOCK = settings.cmd_sock
+MD_SOCK = settings.md_sock
+
+_static_root: Path | None = None
+_index_html: Path | None = None
+
+if settings.static_dir:
+    candidate = Path(settings.static_dir).expanduser().resolve()
+    if candidate.is_dir():
+        _static_root = candidate
+        index_candidate = candidate / "index.html"
+        if index_candidate.is_file():
+            _index_html = index_candidate
+        assets_dir = candidate / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=assets_dir), name="spa-assets")
 
 cmd = CmdClient(CMD_SOCK)
 md = MdHub(MD_SOCK)
@@ -698,6 +715,51 @@ async def admin_symbols_update(request: Request, body: Dict[str, Any] = Body(...
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request, exc: HTTPException):
     return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
+
+
+# ------------------------------------ Static SPA --------------------------------------
+
+_SPA_EXCLUDE_PREFIXES = (
+    "api",
+    "auth",
+    "login",
+    "symbols",
+    "book",
+    "orders",
+    "order",
+    "portfolio",
+    "candles",
+    "admin",
+    "ws",
+    "docs",
+    "redoc",
+    "openapi.json",
+)
+
+if _static_root is not None and _index_html is not None:
+
+    @app.get("/", include_in_schema=False)
+    async def serve_spa_root() -> FileResponse:
+        return FileResponse(_index_html)
+
+
+if _static_root is not None:
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa_path(full_path: str):
+        for prefix in _SPA_EXCLUDE_PREFIXES:
+            if full_path == prefix or full_path.startswith(prefix + "/"):
+                raise HTTPException(status_code=404, detail="Not Found")
+        target = (_static_root / full_path).resolve()
+        try:
+            target.relative_to(_static_root)
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Not Found")
+        if target.is_file():
+            return FileResponse(target)
+        if _index_html is not None:
+            return FileResponse(_index_html)
+        raise HTTPException(status_code=404, detail="Not Found")
 
 
 # ------------------------------------ Main -------------------------------------------
