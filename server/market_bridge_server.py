@@ -52,7 +52,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from typing import Tuple
 
-from config import get_settings
+from config import Settings, get_settings
 
 CMD_SOCK = os.environ.get("CMD_SOCK", "/tmp/hft_cmd.sock")
 MD_SOCK = os.environ.get("MD_SOCK", "/tmp/hft_md.sock")
@@ -101,8 +101,9 @@ def new_msg_id() -> str:
 # --------------------------------------------------------------------------------------
 
 class CmdClient:
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, *, settings: Optional[Settings] = None) -> None:
         self.path = path
+        self._settings = settings or get_settings()
         self._write_lock = asyncio.Lock()
         self._reader: Optional[asyncio.StreamReader] = None
         self._writer: Optional[asyncio.StreamWriter] = None
@@ -183,7 +184,17 @@ class CmdClient:
             self._writer.write(data)
             await self._writer.drain()
         # Wait for response (consider adding timeout)
-        resp = await fut
+        try:
+            resp = await asyncio.wait_for(
+                fut, timeout=self._settings.request_timeout
+            )
+        except asyncio.TimeoutError as exc:
+            # Remove pending future and surface a gateway timeout to HTTP callers.
+            pending = self._pending.pop(msg_id, None)
+            if pending is not None and not pending.done():
+                pending.cancel()
+            vlog(f"!! CMD TIMEOUT {op} id={msg_id}")
+            raise HTTPException(status_code=504, detail="CMD_TIMEOUT") from exc
         vlog(f"<= CMD {op} id={msg_id}", resp)
         return resp
 
