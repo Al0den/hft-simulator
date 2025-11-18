@@ -668,9 +668,6 @@ async def run_flow(base_url: str, sym: str, tps: float, runtime: float, admin_ke
     rep_task.cancel()
     with contextlib.suppress(Exception):
         await rep_task
-    obs_task.cancel()
-    with contextlib.suppress(Exception):
-        await obs_task
 
     with contextlib.suppress(Exception):
         await client.aclose()
