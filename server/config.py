@@ -3,6 +3,29 @@ from dataclasses import dataclass
 from typing import List
 
 
+def _load_dotenv() -> None:
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    dot_path = os.path.join(base_dir, ".env")
+    if not os.path.exists(dot_path):
+        return
+    try:
+        with open(dot_path, "r", encoding="utf-8") as f:
+            for line in f:
+                s = line.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                key, val = s.split("=", 1)
+                key = key.strip()
+                val = val.strip().strip('"').strip("'")
+                if key and key not in os.environ:
+                    os.environ[key] = val
+    except Exception:
+        pass
+
+
+_load_dotenv()
+
+
 @dataclass
 class Settings:
     cmd_sock: str = "/tmp/hft_cmd.sock"
@@ -15,6 +38,7 @@ class Settings:
     request_timeout: float = 2.5
     cookie_secure: bool = False
     cookie_samesite: str = "Lax"  # Lax|Strict|None
+    admin_passkey: str = ""
 
     @staticmethod
     def _env_bool(name: str, default: bool) -> bool:
@@ -51,6 +75,7 @@ class Settings:
             request_timeout=timeout,
             cookie_secure=Settings._env_bool("GATEWAY_COOKIE_SECURE", False),
             cookie_samesite=os.getenv("GATEWAY_COOKIE_SAMESITE", "Lax"),
+            admin_passkey=os.getenv("ADMIN_KEY", "").strip() or os.getenv("GATEWAY_ADMIN_PASSKEY", "").strip(),
         )
 
 

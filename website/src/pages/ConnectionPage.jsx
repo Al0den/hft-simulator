@@ -1,6 +1,17 @@
-import React from 'react'
+import React, { useState } from 'react'
 
-export default function ConnectionPage({ uni, md, user, err }) {
+export default function ConnectionPage({ uni, md, user, err, isAdmin, passkeyEnabled, passkeyBusy, passkeyMsg, onSubmitPasskey }) {
+  const [passkey, setPasskey] = useState('')
+
+  const onPasskeySubmit = async (e) => {
+    e.preventDefault()
+    if (!onSubmitPasskey) return
+    try {
+      await onSubmitPasskey(passkey)
+      setPasskey('')
+    } catch (_) {}
+  }
+
   return (
     <div className="page">
       <div className="card">
@@ -21,6 +32,18 @@ export default function ConnectionPage({ uni, md, user, err }) {
         </div>
         {err && <div className="note warn">{String(err)}</div>}
       </div>
+
+      {passkeyEnabled && !isAdmin && (
+        <div className="card">
+          <h3>Request Admin Access</h3>
+          <form onSubmit={onPasskeySubmit} className="row gap wrap">
+            <label>Passkey <input type="password" value={passkey} onChange={e => setPasskey(e.target.value)} placeholder="Enter passkey" /></label>
+            <button type="submit" disabled={passkeyBusy || !passkey.trim()}>Submit</button>
+          </form>
+          {passkeyMsg && <div className="note">{passkeyMsg}</div>}
+          {!passkeyMsg && <small>Provide the shared admin passkey to elevate your user.</small>}
+        </div>
+      )}
 
       <div className="card">
         <h3>Tips</h3>

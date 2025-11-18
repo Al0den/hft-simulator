@@ -22,6 +22,7 @@ export default defineConfig(() => {
         '/order.history': { target: httpTarget, changeOrigin: true },
         '/portfolio': { target: httpTarget, changeOrigin: true },
         '/candles': { target: httpTarget, changeOrigin: true },
+        '/admin': { target: httpTarget, changeOrigin: true },
         '/ws': { target: wsTarget, ws: true, changeOrigin: true },
       },
     },

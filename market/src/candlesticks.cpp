@@ -11,7 +11,7 @@ void CandlestickManager::add_transaction_ms(uint64_t ts_ms, hft::PriceTick price
     last_ts_ms_ = ts_ms;
     if (!has_origin_) { origin_ms_ = ts_ms; has_origin_ = true; }
 }
-
+ 
 void CandlestickManager::add_transaction_ns(uint64_t ts_ns, hft::PriceTick price, hft::Quantity qty) {
     add_transaction_ms(ts_ns / 1'000'000ull, price, qty);
 }

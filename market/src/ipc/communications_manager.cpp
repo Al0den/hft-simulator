@@ -351,6 +351,7 @@ void CommunicationsManager::on_trade_unicast(OrderID oid, const std::string &tra
     if (it == orders_.end())
         return;
     auto &st = it->second;
+    const hft::TraderID trader_id = st.tid;
     st.filled += e.qty;
     st.last_fill_px = e.px; // record last actual fill price
     const uint32_t remain = (st.qty > st.filled ? st.qty - st.filled : 0);
@@ -437,6 +438,7 @@ void CommunicationsManager::on_trade_unicast(OrderID oid, const std::string &tra
         if (!st.client_order_id.empty()) hist_by_client_id_[st.client_order_id] = oid;
         orders_.erase(it);
     }
+    emit_portfolio_snapshot(trader_id);
 }
 
 void CommunicationsManager::cancel_all_for_symbol(const std::string &sym, const std::string &reason) {
@@ -461,6 +463,67 @@ void CommunicationsManager::cancel_all_for_symbol(const std::string &sym, const 
             it = orders_.erase(it);
         } else
             ++it;
+    }
+}
+
+std::string CommunicationsManager::build_portfolio_payload(hft::TraderID tid) {
+    auto acct_it = accounts_.find(tid);
+    int64_t cash = (acct_it != accounts_.end()) ? acct_it->second.cash_subunits : 0;
+    int64_t reserved_cash = (acct_it != accounts_.end()) ? acct_it->second.reserved_cash_subunits : 0;
+    std::string arr;
+    arr.reserve(128);
+    arr += '[';
+    bool first = true;
+    auto emit_pos = [&](hft::Engine *eng) {
+        if (!eng)
+            return;
+        const auto sid = eng->book.config.id;
+        const std::string &sym = id_to_sym_.count(sid) ? id_to_sym_[sid] : std::string("?");
+        hft::Quantity pos = 0;
+        if (auto it = eng->pnls.by_trader.find(tid); it != eng->pnls.by_trader.end())
+            pos = it->second.pos;
+        hft::Quantity resv = 0;
+        if (auto itrp = reserved_pos_.find(tid); itrp != reserved_pos_.end()) {
+            auto it2 = itrp->second.find(sid);
+            if (it2 != itrp->second.end())
+                resv = it2->second;
+        }
+        if (pos == 0 && resv == 0)
+            return;
+        if (!first)
+            arr += ',';
+        first = false;
+        arr += '{';
+        arr += '"'; arr += "sym"; arr += '"'; arr += ':'; arr += jstr(sym); arr += ',';
+        arr += '"'; arr += "qty"; arr += '"'; arr += ':'; arr += std::to_string(static_cast<unsigned>(pos)); arr += ',';
+        arr += '"'; arr += "reserved_qty"; arr += '"'; arr += ':'; arr += std::to_string(static_cast<unsigned>(resv));
+        arr += '}';
+    };
+    emit_pos(default_engine_);
+    for (auto &kv : engines_)
+        emit_pos(kv.second.get());
+    arr += ']';
+
+    std::string payload;
+    payload.reserve(arr.size() + 80);
+    payload += '{';
+    payload += '"'; payload += "cash_subunits"; payload += '"'; payload += ':'; payload += std::to_string(static_cast<long long>(cash)); payload += ',';
+    payload += '"'; payload += "reserved_cash_subunits"; payload += '"'; payload += ':'; payload += std::to_string(static_cast<long long>(reserved_cash)); payload += ',';
+    payload += '"'; payload += "positions"; payload += '"'; payload += ':'; payload += arr;
+    payload += '}';
+    return payload;
+}
+
+void CommunicationsManager::emit_portfolio_snapshot(hft::TraderID tid) {
+    if (tid == 0)
+        return;
+    const std::string payload = build_portfolio_payload(tid);
+    const std::string user = std::string("u_") + std::to_string(static_cast<unsigned long long>(tid));
+    auto evt = ipc::json::encode_event("portfolio.snapshot", "unicast", user, "", payload);
+    for (const auto &kv : sessions_) {
+        if (kv.second.tid == tid) {
+            send_event_unicast(kv.first, evt);
+        }
     }
 }
 
@@ -795,6 +858,7 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
                     reserved_pos_[st.tid][peng->book.config.id] += st.reserved_qty;
                 }
             }
+            emit_portfolio_snapshot(st.tid);
             // FOK pre-check: ensure full immediate execution is possible; otherwise cancel immediately.
             auto can_fully_fill = [&]() -> bool {
                 if (!is_fok) return true; // not FOK
@@ -994,7 +1058,9 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
                 // Persist into history
                 orders_history_[oid] = it->second;
                 if (!it->second.client_order_id.empty()) hist_by_client_id_[it->second.client_order_id] = oid;
+                hft::TraderID cancel_tid = it->second.tid;
                 orders_.erase(it);
+                emit_portfolio_snapshot(cancel_tid);
             }
         } break;
 
@@ -1132,7 +1198,9 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
                     }
                     orders_history_[oid] = it->second;
                     if (!it->second.client_order_id.empty()) hist_by_client_id_[it->second.client_order_id] = oid;
+                    hft::TraderID cleanup_tid = it->second.tid;
                     orders_.erase(it);
+                    emit_portfolio_snapshot(cleanup_tid);
                 }
             }
         } break;
@@ -1195,39 +1263,8 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
             if (!ensure_auth("portfolio.get"))
                 break;
             hft::TraderID tid = sessions_[msg.fd].tid;
-            auto &acct = accounts_[tid];
-            std::string arr; arr.reserve(256);
-            arr += '[';
-            bool first = true;
-            auto emit_pos = [&](Engine *e) {
-                if (!e) return;
-                const auto sid = e->book.config.id;
-                const std::string &sym = id_to_sym_.count(sid) ? id_to_sym_[sid] : std::string("?");
-                hft::Quantity pos = 0;
-                if (auto it = e->pnls.by_trader.find(tid); it != e->pnls.by_trader.end()) pos = it->second.pos;
-                hft::Quantity rsv = 0;
-                if (auto itrp = reserved_pos_.find(tid); itrp != reserved_pos_.end()) {
-                    auto it2 = itrp->second.find(sid);
-                    if (it2 != itrp->second.end()) rsv = it2->second;
-                }
-                if (pos == 0 && rsv == 0) return;
-                if (!first) arr += ','; first = false;
-                arr += '{';
-                arr += '"'; arr += "sym"; arr += '"'; arr += ':'; arr += jstr(sym); arr += ',';
-                arr += '"'; arr += "qty"; arr += '"'; arr += ':'; arr += std::to_string(static_cast<unsigned>(pos)); arr += ',';
-                arr += '"'; arr += "reserved_qty"; arr += '"'; arr += ':'; arr += std::to_string(static_cast<unsigned>(rsv));
-                arr += '}';
-            };
-            emit_pos(default_engine_);
-            for (auto &kv : engines_) emit_pos(kv.second.get());
-            arr += ']';
-            std::string p; p.reserve(arr.size() + 80);
-            p += '{';
-            p += '"'; p += "cash_subunits"; p += '"'; p += ':'; p += std::to_string(static_cast<long long>(acct.cash_subunits)); p += ',';
-            p += '"'; p += "reserved_cash_subunits"; p += '"'; p += ':'; p += std::to_string(static_cast<long long>(acct.reserved_cash_subunits)); p += ',';
-            p += '"'; p += "positions"; p += '"'; p += ':'; p += arr;
-            p += '}';
-            send_response(msg.fd, ipc::json::encode_response_as("portfolio.get", req->msg_id, sessions_[msg.fd].user, req->as, p));
+            std::string payload = build_portfolio_payload(tid);
+            send_response(msg.fd, ipc::json::encode_response_as("portfolio.get", req->msg_id, sessions_[msg.fd].user, req->as, payload));
         } break;
 
         case ipc::json::OpKind::PortfolioAdd: {
@@ -1279,6 +1316,7 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
             send_response(msg.fd, ipc::json::encode_response_as("portfolio.add", req->msg_id, sessions_[msg.fd].user, req->as, pr));
             logs_.log_market(std::string("PORTFOLIO_ADD tid=") + std::to_string(static_cast<unsigned long long>(tid)) +
                              " sym=" + sym + " qty=" + std::to_string(static_cast<unsigned>(qty)));
+            emit_portfolio_snapshot(tid);
         } break;
 
         case ipc::json::OpKind::UserInfo: {
@@ -1336,6 +1374,7 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
             pr += '{'; pr += '"'; pr += "status"; pr += '"'; pr += ':'; pr += jstr("ok"); pr += '}';
             send_response(msg.fd, ipc::json::encode_response_as("admin.cash.add", req->msg_id, sessions_[msg.fd].user, req->as, pr));
             logs_.log_market(std::string("ADMIN_CASH_ADD tid=") + std::to_string(static_cast<unsigned long long>(tid)) + " amt=" + std::to_string(static_cast<long long>(amt)));
+            emit_portfolio_snapshot(tid);
         } break;
 
         case ipc::json::OpKind::AdminSymbolsAdd: {

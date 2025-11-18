@@ -69,3 +69,26 @@ export async function apiCandles(query) {
   return http('GET', '/candles', undefined, query)
 }
 
+export async function apiAdminSymbolsAdd(payload) {
+  return http('POST', '/admin/symbols.add', payload)
+}
+
+export async function apiAdminSymbolsRemove(payload) {
+  return http('POST', '/admin/symbols.remove', payload)
+}
+
+export async function apiAdminPortfolioAdd(payload) {
+  return http('POST', '/admin/portfolio.add', payload)
+}
+
+export async function apiAdminCashAdd(payload) {
+  return http('POST', '/admin/cash.add', payload)
+}
+
+export async function apiAdminPasskeyChallenge() {
+  return http('POST', '/admin/passkey.challenge')
+}
+
+export async function apiAdminPasskeyVerify(payload) {
+  return http('POST', '/admin/passkey.verify', payload)
+}

@@ -45,6 +45,11 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Callable, List, Set
+from contextlib import asynccontextmanager
+import base64
+import hmac
+import hashlib
+import threading
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from fastapi import Body, Request, Response
@@ -57,6 +62,9 @@ from config import get_settings
 CMD_SOCK = os.environ.get("CMD_SOCK", "/tmp/hft_cmd.sock")
 MD_SOCK = os.environ.get("MD_SOCK", "/tmp/hft_md.sock")
 PROTOCOL_VERSION = "1.0"
+
+# Settings need to be initialized before any module-level usage (e.g. AdminStore)
+settings = get_settings()
 
 # Verbose logging flag (can be toggled via env or --verbose when run as script)
 def _env_truthy(name: str, default: bool = False) -> bool:
@@ -281,7 +289,7 @@ class UnicastHub:
                     self._session_subs.pop(session, None)
 
     async def fanout(self, evt: Dict[str, Any]) -> None:
-        session = evt.get("user")  # Market includes user on unicast events
+        session = evt.get("user") or evt.get("session")
         if not session:
             return
         async with self._lock:
@@ -302,14 +310,6 @@ class UnicastHub:
 # --------------------------------------------------------------------------------------
 # FastAPI wiring
 # --------------------------------------------------------------------------------------
-
-app = FastAPI(title="Market Bridge Server", version="0.1.0")
-
-settings = get_settings()
-
-cmd = CmdClient(CMD_SOCK)
-md = MdHub(MD_SOCK)
-unicast_hub = UnicastHub()
 
 
 # --------------------------------------------------------------------------------------
@@ -403,6 +403,7 @@ class AdminStore:
     def __init__(self, path: str) -> None:
         self.path = path
         self._admins: Set[str] = set()
+        self._lock = threading.Lock()
         self.reload()
 
     def reload(self) -> None:
@@ -421,15 +422,71 @@ class AdminStore:
     def is_admin(self, user_id: str) -> bool:
         return user_id in self._admins
 
+    def add(self, user_id: str) -> bool:
+        user_id = user_id.strip()
+        if not user_id:
+            return False
+        with self._lock:
+            if user_id in self._admins:
+                return False
+            self._admins.add(user_id)
+            os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(user_id + "\n")
+            return True
+
 
 admins = AdminStore(settings.admins_file)
 
 
-@app.on_event("startup")
-async def _startup() -> None:
+class PasskeyChallengeManager:
+    def __init__(self) -> None:
+        self._challenges: Dict[str, tuple[str, float]] = {}
+        self._lock = asyncio.Lock()
+
+    async def create(self) -> tuple[str, str]:
+        nonce = base64.b64encode(os.urandom(32)).decode("ascii")
+        cid = uuid.uuid4().hex
+        expires = time.time() + 60.0
+        async with self._lock:
+            self._prune_locked(time.time())
+            self._challenges[cid] = (nonce, expires)
+        return cid, nonce
+
+    async def consume(self, challenge_id: str) -> Optional[str]:
+        now = time.time()
+        async with self._lock:
+            self._prune_locked(now)
+            entry = self._challenges.pop(challenge_id, None)
+        if not entry:
+            return None
+        nonce, expires = entry
+        if expires < now:
+            return None
+        return nonce
+
+    def _prune_locked(self, now: float) -> None:
+        expired = [cid for cid, (_, exp) in self._challenges.items() if exp < now]
+        for cid in expired:
+            self._challenges.pop(cid, None)
+
+
+passkey_challenges = PasskeyChallengeManager()
+
+
+def _passkey_expected_proof(passkey: str, nonce_b64: str) -> str:
+    try:
+        nonce = base64.b64decode(nonce_b64)
+    except Exception:
+        return ""
+    digest = hmac.new(passkey.encode("utf-8"), nonce, hashlib.sha256).digest()
+    return base64.b64encode(digest).decode("ascii")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
     await cmd.start()
     await md.start()
-    # Print whether authentication is enabled
     print(
         f"[startup] Auth enabled: {settings.enable_auth}"
         f" | cookie_secure={settings.cookie_secure}"
@@ -437,10 +494,18 @@ async def _startup() -> None:
         f" | verbose={VERBOSE}"
     )
     print(f"[startup] Admins loaded: {len(admins._admins)} from {settings.admins_file}")
-    # Route unicast events from CMD to WebSocket subscribers
+
     def on_unicast(evt: Dict[str, Any]) -> None:
         asyncio.create_task(unicast_hub.fanout(evt))
-    cmd.add_unicast_handler(on_unicast)
+
+    remove_handler = cmd.add_unicast_handler(on_unicast)
+    try:
+        yield
+    finally:
+        remove_handler()
+
+
+app = FastAPI(title="Market Bridge Server", version="0.1.0", lifespan=lifespan)
 
 
 # --------------------------- Pydantic models for requests -----------------------------
@@ -475,6 +540,21 @@ class CandlesQuery(BaseModel):
     last_full_candle_seq: Optional[int] = None
 
 
+class AdminPortfolioAddBody(BaseModel):
+    user: str = Field(..., min_length=1)
+    sym: str
+    qty: int = Field(..., gt=0)
+
+class AdminCashAddBody(BaseModel):
+    user: str = Field(..., min_length=1)
+    amount_subunits: str = Field(..., pattern=r"^-?\d+$")
+
+
+class PasskeyVerifyBody(BaseModel):
+    challenge_id: str = Field(..., min_length=4)
+    proof: str = Field(..., min_length=8)
+
+
 # ------------------------------------ REST APIs --------------------------------------
 
 @app.post("/login")
@@ -486,6 +566,9 @@ async def login(request: Request) -> JSONResponse:
         payload = resp.get("payload", {})
         if payload.get("status") != "ok":
             raise HTTPException(status_code=500, detail=payload)
+        user = str(payload.get("user", ""))
+        payload["is_admin"] = admins.is_admin(user)
+        payload["passkey_enabled"] = bool(settings.admin_passkey)
         out = JSONResponse(payload)
         vlog("HTTP RESP /login", payload)
         return out
@@ -493,7 +576,13 @@ async def login(request: Request) -> JSONResponse:
     # Try to reuse existing user via cookie
     existing_uid = request.cookies.get("gw_uid")
     entry, _client, created = await user_registry.get_or_create(existing_uid)
-    payload = {"status": "ok", "user": entry.user, "session": entry.session}
+    payload = {
+        "status": "ok",
+        "user": entry.user,
+        "session": entry.session,
+        "is_admin": admins.is_admin(entry.user),
+        "passkey_enabled": bool(settings.admin_passkey),
+    }
     out = JSONResponse(payload)
     # Set/refresh cookie
     out.set_cookie(
@@ -532,7 +621,7 @@ async def order_place(request: Request, body: OrderPlaceBody = Body(...)) -> JSO
     vlog("HTTP POST /order.place", p)
     if p["type"] == "limit" and not p.get("price"):
         raise HTTPException(status_code=400, detail="price is required for limit orders")
-    _entry, client = await user_registry.require_user(request)
+    entry, client = await user_registry.require_user(request)
     resp = await client.request("order.place", p)
     out = resp.get("payload", {})
     vlog("HTTP RESP /order.place", out)
@@ -544,7 +633,7 @@ async def order_cancel(request: Request, body: OrderCancelBody = Body(...)) -> J
     vlog("HTTP POST /order.cancel", p)
     if not p:
         raise HTTPException(status_code=400, detail="order_id or client_order_id required")
-    _entry, client = await user_registry.require_user(request)
+    entry, client = await user_registry.require_user(request)
     resp = await client.request("order.cancel", p)
     # order.cancel returns an unicast event; we still return the raw response
     out = resp.get("payload", {})
@@ -616,18 +705,25 @@ async def ws_md(ws: WebSocket, symbols: Optional[str] = Query(default=None, desc
 @app.websocket("/ws/unicast")
 async def ws_unicast(ws: WebSocket, user: Optional[str] = Query(default=None, description="User id from auth.login payload"), session: Optional[str] = Query(default=None, description="Deprecated: session id")):
     await ws.accept()
-    key = user or session
-    if not key:
+    keys: List[str] = []
+    if user:
+        keys.append(user)
+    if session:
+        keys.append(session)
+    if not keys:
         await ws.close()
         return
-    await unicast_hub.add(key, ws)
+    for k in keys:
+        await unicast_hub.add(k, ws)
     try:
         while True:
             await ws.receive_text()
     except WebSocketDisconnect:
-        await unicast_hub.remove(key, ws)
+        for k in keys:
+            await unicast_hub.remove(k, ws)
     except Exception:
-        await unicast_hub.remove(key, ws)
+        for k in keys:
+            await unicast_hub.remove(k, ws)
         try:
             await ws.close()
         except Exception:
@@ -641,16 +737,62 @@ def _require_admin(user_id: str) -> None:
         raise HTTPException(status_code=403, detail="ADMIN_REQUIRED")
 
 
+def _require_passkey_enabled() -> None:
+    if not settings.admin_passkey:
+        raise HTTPException(status_code=404, detail="PASSKEY_UNAVAILABLE")
+
+
+@app.post("/admin/passkey.challenge")
+async def admin_passkey_challenge(request: Request) -> JSONResponse:
+    if not settings.enable_auth:
+        raise HTTPException(status_code=403, detail="AUTH_DISABLED")
+    _require_passkey_enabled()
+    await user_registry.require_user(request)
+    cid, nonce = await passkey_challenges.create()
+    return JSONResponse({"challenge_id": cid, "nonce": nonce})
+
+
+@app.post("/admin/passkey.verify")
+async def admin_passkey_verify(request: Request, body: PasskeyVerifyBody = Body(...)) -> JSONResponse:
+    if not settings.enable_auth:
+        raise HTTPException(status_code=403, detail="AUTH_DISABLED")
+    _require_passkey_enabled()
+    entry, _client = await user_registry.require_user(request)
+    nonce = await passkey_challenges.consume(body.challenge_id)
+    if not nonce:
+        raise HTTPException(status_code=400, detail="challenge_invalid")
+    expected = _passkey_expected_proof(settings.admin_passkey, nonce)
+    if not expected or not hmac.compare_digest(expected, body.proof):
+        raise HTTPException(status_code=403, detail="passkey_invalid")
+    added = admins.add(entry.user)
+    return JSONResponse({"status": "ok", "user": entry.user, "is_admin": True, "already_admin": not added})
+
+
 @app.post("/admin/cash.add")
-async def admin_cash_add(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
-    vlog("HTTP POST /admin/cash.add", body)
+async def admin_cash_add(request: Request, body: AdminCashAddBody = Body(...)) -> JSONResponse:
+    vlog("HTTP POST /admin/cash.add", body.dict())
     if not settings.enable_auth:
         raise HTTPException(status_code=403, detail="AUTH_DISABLED")
     entry, client = await user_registry.require_user(request)
     _require_admin(entry.user)
-    resp = await client.request("admin.cash.add", body, as_ctx="admin")
+    payload = body.dict()
+    resp = await client.request("admin.cash.add", payload, as_ctx="admin")
     out = resp.get("payload", {})
     vlog("HTTP RESP /admin/cash.add", out)
+    return JSONResponse(out)
+
+
+@app.post("/admin/portfolio.add")
+async def admin_portfolio_add(request: Request, body: AdminPortfolioAddBody = Body(...)) -> JSONResponse:
+    vlog("HTTP POST /admin/portfolio.add", body.dict())
+    if not settings.enable_auth:
+        raise HTTPException(status_code=403, detail="AUTH_DISABLED")
+    entry, client = await user_registry.require_user(request)
+    _require_admin(entry.user)
+    payload = body.dict()
+    resp = await client.request("portfolio.add", payload, as_ctx="admin")
+    out = resp.get("payload", {})
+    vlog("HTTP RESP /admin/portfolio.add", out)
     return JSONResponse(out)
 
 
@@ -718,3 +860,7 @@ if __name__ == "__main__":
         vlog("Verbose logging enabled")
 
     uvicorn.run("market_bridge_server:app", host=args.host, port=args.port, reload=args.reload)
+
+cmd = CmdClient(CMD_SOCK)
+md = MdHub(MD_SOCK)
+unicast_hub = UnicastHub()

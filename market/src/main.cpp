@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
   NetModel net{&sched};
   net.client_to_exchange.base_ns = 200;
   net.client_to_exchange.jitter = [](){ return static_cast<Ns>(50); };
-
+ 
   // IPC Manager
   ipc::CommunicationsManager comms(sched, md, net, eng, "AAPL");
   // Optional runtime knobs
@@ -81,6 +81,8 @@ int main(int argc, char** argv) {
     else if (smp_policy == "cancel_agg") comms.set_smp_policy(hft::Book::SmpPolicy::CancelAggressive);
     else if (smp_policy == "cancel_passive") comms.set_smp_policy(hft::Book::SmpPolicy::CancelPassive);
     else comms.set_smp_policy(hft::Book::SmpPolicy::DecrementAndCancel);
+  } else {
+    comms.set_smp_policy(hft::Book::SmpPolicy::None);
   }
   if (autofill) {
     comms.set_autofill_enabled(true);

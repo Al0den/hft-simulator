@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './index.css'
 import { NavLink, Routes, Route, useLocation } from 'react-router-dom'
 import { resolveWsUrl } from './config.js'
-import { apiLogin, apiSymbols, apiBookGet, apiOrderPlace, apiOrderCancel, apiOrders, apiCandles } from './api.js'
+import { apiLogin, apiSymbols, apiBookGet, apiOrderPlace, apiOrderCancel, apiOrders, apiCandles, apiPortfolio, apiAdminSymbolsAdd, apiAdminSymbolsRemove, apiAdminPortfolioAdd, apiAdminCashAdd, apiAdminPasskeyChallenge, apiAdminPasskeyVerify } from './api.js'
 import ConnectionPage from './pages/ConnectionPage.jsx'
 import MarketPage from './pages/MarketPage.jsx'
 import TradePage from './pages/TradePage.jsx'
+import HoldingsPage from './pages/HoldingsPage.jsx'
 import AdminPage from './pages/AdminPage.jsx'
 
 function Dot({ ok }) {
@@ -47,7 +48,7 @@ function useMdStream(enabled) {
   return { connected, messages };
 }
 
-function useUnicastWs(session) {
+function useUnicastWs(session, user) {
   const [connected, setConnected] = useState(false);
   const [events, setEvents] = useState([]);
   const wsRef = useRef(null);
@@ -56,9 +57,12 @@ function useUnicastWs(session) {
 
   useEffect(() => {
     stopRef.current = false;
-    if (!session) return;
+    if (!session && !user) return;
     const connect = () => {
-      const wsUrl = resolveWsUrl(`/ws/unicast?session=${encodeURIComponent(session)}`);
+      const params = new URLSearchParams();
+      if (session) params.set('session', session);
+      if (user) params.set('user', user);
+      const wsUrl = resolveWsUrl(`/ws/unicast?${params.toString()}`);
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
       ws.onopen = () => { setConnected(true); backoffRef.current = 0; };
@@ -79,7 +83,7 @@ function useUnicastWs(session) {
     };
     connect();
     return () => { stopRef.current = true; try { wsRef.current?.close(); } catch {} };
-  }, [session]);
+  }, [session, user]);
 
   return { connected, events };
 }
@@ -97,12 +101,15 @@ export default function App() {
     setTimeout(() => dismissToast(id), 5000);
   };
   const [session, setSession] = useState('');
-  const gwIsAdmin = false;
+  const [gwIsAdmin, setGwIsAdmin] = useState(false);
   const [mdEnabled, setMdEnabled] = useState(true);
   const md = useMdStream(mdEnabled);
   const [unicastEnabled, setUnicastEnabled] = useState(false);
-  const unicast = useUnicastWs(unicastEnabled ? session : '');
   const [user, setUser] = useState('');
+  const [passkeyEnabled, setPasskeyEnabled] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyMsg, setPasskeyMsg] = useState('');
+  const unicast = useUnicastWs(unicastEnabled ? session : '', unicastEnabled ? user : '');
   const [symbols, setSymbols] = useState([]);
   const [dirSeq, setDirSeq] = useState(0);
   const [selectedSym, setSelectedSym] = useState('');
@@ -112,6 +119,7 @@ export default function App() {
   const [orders, setOrders] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [portfolio, setPortfolio] = useState({ cash_subunits: 0, reserved_cash_subunits: 0, positions: [] });
 
   const [side, setSide] = useState('buy');
   const [price, setPrice] = useState('');
@@ -142,6 +150,15 @@ export default function App() {
     }
   }, [symbols]);
 
+  useEffect(() => {
+    if (!user) {
+      setPortfolio({ cash_subunits: 0, reserved_cash_subunits: 0, positions: [] });
+      return;
+    }
+    (async () => { try { await refreshPortfolio({ quiet: true, force: true }); } catch (_) {} })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
   // When symbol changes and CMD connected & authed, fetch a fresh snapshot to seed state
   useEffect(() => {
     (async () => {
@@ -160,15 +177,18 @@ export default function App() {
   }, [selectedSym, user]);
 
   const doLogin = async () => {
-    setBusy(true); setErr('');
+    setBusy(true); setErr(''); setGwIsAdmin(false); setPasskeyEnabled(false); setPasskeyMsg('');
     try {
       const r = await apiLogin();
       const u = r.user || r.session || '';
       setUser(u);
       setSession(r.session || '');
+      setGwIsAdmin(Boolean(r.is_admin));
+      setPasskeyEnabled(Boolean(r.passkey_enabled));
       try { await refreshSymbols(); } catch (_) {}
       try { await refreshCandles(selectedSym || (symbols[0]?.sym || '')); } catch (_) {}
       try { await refreshOrdersQuiet(); } catch (_) {}
+      try { await refreshPortfolio({ quiet: true, force: true }); } catch (_) {}
     } catch (e) { setErr(String(e.message || e)); notifyError(e?.message || e); } finally { setBusy(false); }
   };
 
@@ -223,9 +243,48 @@ export default function App() {
     } catch (e) { setErr(String(e.message || e)); notifyError(e?.message || e); } finally { setBusy(false); }
   };
 
-  // Admin helpers (not exposed by bridge server)
-  const adminAddSymbol = async () => { throw new Error('Admin API not available'); };
-  const adminRemoveSymbol = async () => { throw new Error('Admin API not available'); };
+  const adminAddSymbol = async (payload) => {
+    return apiAdminSymbolsAdd(payload);
+  };
+  const adminRemoveSymbol = async (payload) => {
+    return apiAdminSymbolsRemove(payload);
+  };
+  const adminAddPortfolio = async (payload) => {
+    return apiAdminPortfolioAdd(payload);
+  };
+  const adminGrantLiquidity = async (payload) => {
+    return apiAdminCashAdd(payload);
+  };
+
+  const computePasskeyProof = async (passkey, nonceB64) => {
+    if (!(window.crypto && window.crypto.subtle)) throw new Error('WebCrypto unavailable');
+    const enc = new TextEncoder();
+    const key = await window.crypto.subtle.importKey('raw', enc.encode(passkey), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const nonceBytes = Uint8Array.from(atob(nonceB64), (c) => c.charCodeAt(0));
+    const signature = await window.crypto.subtle.sign('HMAC', key, nonceBytes);
+    const bytes = new Uint8Array(signature);
+    let binary = '';
+    bytes.forEach((b) => { binary += String.fromCharCode(b); });
+    return btoa(binary);
+  };
+
+  const submitPasskey = async (passkey) => {
+    setPasskeyBusy(true); setPasskeyMsg('');
+    try {
+      if (!passkey || !passkey.trim()) throw new Error('Passkey is required');
+      const challenge = await apiAdminPasskeyChallenge();
+      const proof = await computePasskeyProof(passkey.trim(), challenge.nonce);
+      await apiAdminPasskeyVerify({ challenge_id: challenge.challenge_id, proof });
+      setGwIsAdmin(true);
+      setPasskeyMsg('Admin access granted.');
+    } catch (e) {
+      const message = String(e.message || e);
+      setPasskeyMsg(message);
+      notifyError(message);
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
 
   const cancelOrder = async () => {
     if (!cancelOid) return;
@@ -245,6 +304,26 @@ export default function App() {
   // Background refresh without toggling global busy
   const refreshOrdersQuiet = async () => {
     try { const r = await apiOrders(); setOrders(r.orders || []); } catch (_) {}
+  };
+
+  const normalizePortfolio = (data = {}) => ({
+    cash_subunits: Number(data.cash_subunits || 0),
+    reserved_cash_subunits: Number(data.reserved_cash_subunits || 0),
+    positions: Array.isArray(data.positions)
+      ? data.positions.map((p) => ({ sym: p.sym, qty: Number(p.qty || 0), reserved_qty: Number(p.reserved_qty || 0) }))
+      : [],
+  });
+
+  const refreshPortfolio = async (opts = {}) => {
+    if (!user && !opts.force) return;
+    try {
+      const data = await apiPortfolio();
+      setPortfolio(normalizePortfolio(data));
+      return data;
+    } catch (e) {
+      if (!opts.quiet) notifyError(e?.message || e);
+      throw e;
+    }
   };
 
   const repeatOrderFrom = async (order) => {
@@ -277,15 +356,25 @@ export default function App() {
     });
   }, [md.messages]);
 
+  const formatCash = (subunits) => {
+    const val = Number(subunits || 0) / 100;
+    return val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  const availableCashSubunits = Number(portfolio.cash_subunits || 0) - Number(portfolio.reserved_cash_subunits || 0);
+
   // Watch CMD unicast events for order fills; refetch candles when filled
   useEffect(() => {
     if (!user || !unicast.events || unicast.events.length === 0) return;
     const line = unicast.events[unicast.events.length - 1];
     try {
       const o = JSON.parse(line);
+      if (o?.op === 'portfolio.snapshot') {
+        setPortfolio(normalizePortfolio(o.payload || {}));
+        return;
+      }
       if (o?.type === 'event' && o.op === 'order.update') {
         const p = o.payload || {};
-        // Always refresh orders list on any order update (debounced)
         (async () => { try { await refreshOrdersQuiet(); } catch (_) {} })();
         if (p.status === 'filled') {
           (async () => { try { await refreshCandles(selectedSym); } catch (_) {} })();
@@ -643,23 +732,28 @@ export default function App() {
           <NavLink to="/" end>Connection</NavLink>
           <NavLink to="/market">Market</NavLink>
           <NavLink to="/trade">Trade</NavLink>
+          <NavLink to="/holdings">Holdings</NavLink>
           {gwIsAdmin && <NavLink to="/admin">Admin</NavLink>}
         </nav>
         <div className="meta">
           <a href="https://github.com/Al0den/hft-simulator" target="_blank" rel="noreferrer">GitHub Repo</a>
           <a href="https://github.com/Al0den" target="_blank" rel="noreferrer">@Al0den</a>
           {user && <span className="user">User: <strong>{user}</strong></span>}
+          {user && (
+            <span className="pill">Liquidity: <strong>${formatCash(availableCashSubunits)}</strong></span>
+          )}
           <span className="pill"><Dot ok={unicast.connected}/> UNI</span>
           <span className="pill"><Dot ok={md.connected}/> MD</span>
         </div>
       </header>
       <main className="main">
         <Routes>
-          <Route path="/" element={<ConnectionPage uni={{connected: unicast.connected}} md={md} user={user} err={err} />} />
+            <Route path="/" element={<ConnectionPage uni={unicast} md={md} user={user} err={err} isAdmin={gwIsAdmin} passkeyEnabled={passkeyEnabled} passkeyBusy={passkeyBusy} passkeyMsg={passkeyMsg} onSubmitPasskey={submitPasskey} />} />
           <Route path="/market" element={<MarketPage selectedSym={selectedSym} setSelectedSym={setSelectedSym} symbols={symbols} tf={tf} setTf={setTf} candleData={candleData} book={book} depth={depth} setDepth={setDepth} resyncAll={resyncAll} busy={busy} user={user} tradeLines={tradeLines} />} />
           <Route path="/trade" element={<TradePage selectedSym={selectedSym} setSelectedSym={setSelectedSym} symbols={symbols} side={side} setSide={setSide} price={price} setPrice={setPrice} qty={qty} setQty={setQty} tif={tif} setTif={setTif} placeOrder={placeOrder} listOrders={listOrders} cancelOid={cancelOid} setCancelOid={setCancelOid} cancelOrder={cancelOrder} cancelOrderById={cancelOrderById} repeatOrder={repeatOrderFrom} orders={orders} busy={busy} user={user} />} />
+          <Route path="/holdings" element={<HoldingsPage portfolio={portfolio} formatCash={formatCash} />} />
           {gwIsAdmin && (
-            <Route path="/admin" element={<AdminPage isAdmin={gwIsAdmin} addSymbol={adminAddSymbol} removeSymbol={adminRemoveSymbol} notifyError={notifyError} />} />
+            <Route path="/admin" element={<AdminPage isAdmin={gwIsAdmin} addSymbol={adminAddSymbol} removeSymbol={adminRemoveSymbol} addPortfolio={adminAddPortfolio} grantLiquidity={adminGrantLiquidity} notifyError={notifyError} />} />
           )}
         </Routes>
       </main>

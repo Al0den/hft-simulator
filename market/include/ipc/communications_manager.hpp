@@ -149,6 +149,8 @@ class CommunicationsManager {
     void on_trade_broadcast(const hft::ExecReport &e);
     void on_trade_unicast(hft::OrderID oid, const std::string &trade_id, const hft::ExecReport &e, bool is_maker);
     void cancel_all_for_symbol(const std::string &sym, const std::string &reason);
+    std::string build_portfolio_payload(hft::TraderID tid);
+    void emit_portfolio_snapshot(hft::TraderID tid);
     // Drain pending scheduled messages to advance engine/book state
     void drain_scheduler();
     void dump_books_csv_if_due();
