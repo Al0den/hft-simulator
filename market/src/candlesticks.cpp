@@ -340,6 +340,7 @@ bool CandlestickManager::build_partial(uint64_t resolution_ms, uint64_t current_
     auto &st = states_[resolution_ms];
     const uint64_t start = bucket_start(current_ts_ms, resolution_ms);
     const uint64_t seq = seq_of_start(resolution_ms, start);
+    const uint64_t end = start + resolution_ms;
 
     // Gather trades in [start, current_ts_ms]
     Agg a{0,0,0,0,0ull,false};
@@ -355,7 +356,7 @@ bool CandlestickManager::build_partial(uint64_t resolution_ms, uint64_t current_
     }
     CandleStick cs{};
     cs.open_time = start;
-    cs.close_time = current_ts_ms;
+    cs.close_time = end;
     cs.seq = seq;
     cs.completed = false;
     if (!a.init) {

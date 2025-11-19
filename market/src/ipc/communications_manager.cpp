@@ -677,13 +677,19 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
                 break;
             }
             uint64_t since = req->candles.since_ns;
-            uint64_t until = req->candles.until_ns ? req->candles.until_ns : candles_.last_trade_ts(sid);
+            uint64_t until = req->candles.until_ns;
+            if (until == 0) {
+                const uint64_t last_trade = candles_.last_trade_ts(sid);
+                const uint64_t now = now_ns();
+                until = (now > last_trade) ? now : last_trade;
+            }
             // Clamp since to retention window to avoid rebuilding arbitrarily old candles
             static const uint64_t kRetentionMs = 60ull * 60ull * 1000ull; // 1 hour
             if (until > 0 && since > 0) {
                 const uint64_t cutoff_ns = (until > kRetentionMs * 1'000'000ull) ? (until - kRetentionMs * 1'000'000ull) : 0ull;
                 if (since < cutoff_ns) since = cutoff_ns;
             }
+            if (since > until) since = until;
             // Debug logging to help diagnose empty results
             logs_.log_market(std::string("CANDLES_GET req sym=") + req->candles.sym +
                              " sid=" + std::to_string(static_cast<unsigned long long>(sid)) +

@@ -450,10 +450,11 @@ export default function App() {
       const last = valuesArr[valuesArr.length - 1];
       const lastFull = [...valuesArr].reverse().find(c => c.completed);
       // Prefer server-provided metadata when candle array is empty to enable live updates via MD
+      const anchorStartNs = srvFirstStartNs || candleCfgRef.current.firstStartNs || (first ? Number(first._start_ns || 0) : 0);
       candleCfgRef.current = {
         interval_ms: srvIntervalMs,
         depth: limit,
-        firstStartNs: first ? Number(first._start_ns) : (srvFirstStartNs || candleCfgRef.current.firstStartNs || 0),
+        firstStartNs: anchorStartNs,
         lastFullSeq: lastFull ? Number(lastFull.seq || 0) : (srvLastFullSeq || candleCfgRef.current.lastFullSeq || 0),
         lastPartialEndNs: last ? Number(last._end_ns || 0) : (srvLastPartialEndNs || candleCfgRef.current.lastPartialEndNs || 0),
         sym,
@@ -524,10 +525,11 @@ export default function App() {
       const first = valuesArr[0];
       const last = valuesArr[valuesArr.length - 1];
       const lastFull = [...valuesArr].reverse().find(c => c.completed);
+      const anchorStartNs = srvFirstStartNs || candleCfgRef.current.firstStartNs || (first ? Number(first._start_ns || 0) : 0);
       candleCfgRef.current = {
         interval_ms: srvIntervalMs,
         depth: limit,
-        firstStartNs: first ? Number(first._start_ns) : (srvFirstStartNs || candleCfgRef.current.firstStartNs || 0),
+        firstStartNs: anchorStartNs,
         lastFullSeq: lastFull ? Number(lastFull.seq || 0) : (srvLastFullSeq || candleCfgRef.current.lastFullSeq || 0),
         lastPartialEndNs: last ? Number(last._end_ns || 0) : (srvLastPartialEndNs || candleCfgRef.current.lastPartialEndNs || 0),
         sym,
@@ -564,9 +566,19 @@ export default function App() {
       if (!Number.isFinite(price)) return;
       const ts_ns = nsFrom(pl);
       const bucketMs = interval_ms;
-      const startMs = Math.floor((Math.floor(ts_ns / 1_000_000) / bucketMs)) * bucketMs;
-      const startNs = startMs * 1_000_000;
-      const endNs = startNs + bucketMs * 1_000_000;
+      const bucketNs = bucketMs * 1_000_000;
+      const originNs = Number(cfg.firstStartNs || 0);
+      let startNs;
+      if (originNs > 0) {
+        const offset = Math.max(0, ts_ns - originNs);
+        const buckets = Math.floor(offset / bucketNs);
+        startNs = originNs + buckets * bucketNs;
+      } else {
+        const tsMs = Math.floor(ts_ns / 1_000_000);
+        const startMs = Math.floor(tsMs / bucketMs) * bucketMs;
+        startNs = startMs * 1_000_000;
+      }
+      const endNs = startNs + bucketNs;
       const tSec = Math.floor(startNs / 1_000_000_000);
       const bySym = candlesRef.current[sym] || new Map();
       const cur = bySym.get(tSec) || {
@@ -593,10 +605,19 @@ export default function App() {
       const keys = Array.from(bySym.keys()).sort((a,b)=>a-b).slice(-limit);
       candlesRef.current[sym] = new Map(keys.map(k => [k, bySym.get(k)]));
       if (sym === selectedSym) setCandleData(Array.from(candlesRef.current[sym].values()));
-      // Update rolling partial end if this extends further
-      if (!cfg.lastPartialEndNs || endNs > cfg.lastPartialEndNs) {
-        candleCfgRef.current = { ...cfg, lastPartialEndNs: endNs };
+      // Update rolling metadata if we extended the partial or still lack an anchor
+      let nextCfg = cfg;
+      let updated = false;
+      if ((!cfg.firstStartNs || cfg.firstStartNs <= 0) && startNs > 0) {
+        nextCfg = { ...nextCfg, firstStartNs: startNs };
+        updated = true;
       }
+      if (!cfg.lastPartialEndNs || endNs > cfg.lastPartialEndNs) {
+        if (!updated) nextCfg = { ...nextCfg };
+        nextCfg.lastPartialEndNs = endNs;
+        updated = true;
+      }
+      if (updated) candleCfgRef.current = nextCfg;
     } catch {}
   };
 
@@ -605,16 +626,16 @@ export default function App() {
     if (!selectedSym || !user) return;
     candlesRef.current[selectedSym] = new Map();
     lastFetchedEndNsRef.current = 0;
+    candleCfgRef.current = {
+      interval_ms: Math.max(1, Math.floor(Number(tf) * 1000)) || 1000,
+      depth: Math.max(1, Number(depth) || 50),
+      firstStartNs: 0,
+      lastFullSeq: 0,
+      lastPartialEndNs: 0,
+      sym: selectedSym,
+    };
     (async () => { try { await refreshCandles(selectedSym); } catch (_) {} })();
-  }, [tf, selectedSym]);
-
-  // When depth (history length) changes, refetch full candle window without hints
-  useEffect(() => {
-    if (!selectedSym || !user) return;
-    candlesRef.current[selectedSym] = new Map();
-    lastFetchedEndNsRef.current = 0;
-    (async () => { try { await refreshCandles(selectedSym, 0); } catch (_) {} })();
-  }, [depth, selectedSym, user]);
+  }, [tf, selectedSym, depth, user]);
 
   // Helpers: apply book deltas from MD to local state and refresh UI if selected
   const applyBookDelta = async (pl) => {
