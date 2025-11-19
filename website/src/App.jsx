@@ -605,16 +605,16 @@ export default function App() {
     if (!selectedSym || !user) return;
     candlesRef.current[selectedSym] = new Map();
     lastFetchedEndNsRef.current = 0;
+    candleCfgRef.current = {
+      interval_ms: Math.max(1, Math.floor(Number(tf) * 1000)) || 1000,
+      depth: Math.max(1, Number(depth) || 50),
+      firstStartNs: 0,
+      lastFullSeq: 0,
+      lastPartialEndNs: 0,
+      sym: selectedSym,
+    };
     (async () => { try { await refreshCandles(selectedSym); } catch (_) {} })();
-  }, [tf, selectedSym]);
-
-  // When depth (history length) changes, refetch full candle window without hints
-  useEffect(() => {
-    if (!selectedSym || !user) return;
-    candlesRef.current[selectedSym] = new Map();
-    lastFetchedEndNsRef.current = 0;
-    (async () => { try { await refreshCandles(selectedSym, 0); } catch (_) {} })();
-  }, [depth, selectedSym, user]);
+  }, [tf, selectedSym, depth, user]);
 
   // Helpers: apply book deltas from MD to local state and refresh UI if selected
   const applyBookDelta = async (pl) => {
