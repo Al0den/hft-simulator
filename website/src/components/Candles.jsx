@@ -48,7 +48,7 @@ export default function Candles({ data = [], height = 320, dark = true, capacity
   useEffect(() => {
     draw()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, dark])
+  }, [data, dark, capacity, intervalSec])
 
   const draw = () => {
     const canvas = canvasRef.current
