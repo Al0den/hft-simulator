@@ -81,6 +81,18 @@ std::string CandleService::build_candles_payload(
 
   std::vector<CandleStick> out = mgr.build_at(depth, res_ms, last_ms, last_full_candle_seq);
 
+  uint64_t origin_start_ns = mgr.origin_ms() ? mgr.origin_ms() * 1'000'000ull : 0ull;
+  uint64_t last_full_seq = 0ull;
+  uint64_t last_partial_end_ns = 0ull;
+  if (!out.empty()) {
+    if (origin_start_ns == 0ull) origin_start_ns = out.front().open_time * 1'000'000ull;
+    for (auto it = out.rbegin(); it != out.rend(); ++it) {
+      if (it->completed) { last_full_seq = it->seq; break; }
+    }
+    const auto &tail = out.back();
+    if (!tail.completed) last_partial_end_ns = tail.close_time * 1'000'000ull;
+  }
+
   // Build JSON payload
   std::string payload; payload.reserve(512);
   payload += '{';
@@ -102,7 +114,12 @@ std::string CandleService::build_candles_payload(
     payload += '"'; payload += "volume"; payload += '"'; payload += ':'; payload += std::to_string(static_cast<unsigned long long>(c.volume));
     payload += '}';
   }
-  payload += ']'; payload += '}';
+  payload += ']';
+  payload += ',';
+  payload += '"'; payload += "first_start_ns"; payload += '"'; payload += ':'; payload += std::to_string(static_cast<unsigned long long>(origin_start_ns)); payload += ',';
+  payload += '"'; payload += "last_full_candle_seq"; payload += '"'; payload += ':'; payload += std::to_string(static_cast<unsigned long long>(last_full_seq)); payload += ',';
+  payload += '"'; payload += "last_partial_end_ns"; payload += '"'; payload += ':'; payload += std::to_string(static_cast<unsigned long long>(last_partial_end_ns));
+  payload += '}';
   return payload;
 }
 
