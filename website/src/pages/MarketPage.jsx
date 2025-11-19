@@ -16,6 +16,9 @@ export default function MarketPage({
   user,
   tradeLines = [],
 }) {
+  const numericDepth = Math.max(1, Math.floor(Number(depth) || 1));
+  const candleCapacity = Math.min(1000, numericDepth * 2);
+
   return (
     <div className="page">
       <div className="card">
@@ -37,7 +40,7 @@ export default function MarketPage({
             </label>
           </div>
         </div>
-        <Candles data={candleData} height={360} dark capacity={depth} intervalSec={tf} />
+        <Candles data={candleData} height={360} dark capacity={candleCapacity} />
       </div>
 
       <div className="card">

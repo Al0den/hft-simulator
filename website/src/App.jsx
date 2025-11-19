@@ -88,6 +88,22 @@ function useUnicastWs(session, user) {
   return { connected, events };
 }
 
+const resolveCandleLimit = (value, fallbackLimit) => {
+  const parsed = Number(value);
+  let base;
+  if (Number.isFinite(parsed) && parsed > 0) {
+    base = Math.max(1, Math.floor(parsed));
+  } else {
+    const fallback = Number(fallbackLimit);
+    if (Number.isFinite(fallback) && fallback > 0) {
+      base = Math.max(1, Math.floor(fallback / 2));
+    } else {
+      base = 50;
+    }
+  }
+  return Math.max(1, Math.min(1000, Math.floor(base * 2)));
+};
+
 export default function App() {
   const location = useLocation();
   // Toast notifications
@@ -390,7 +406,7 @@ export default function App() {
   const [candleData, setCandleData] = useState([]);
   const candleCfgRef = useRef({
     interval_ms: 1000,
-    depth: 50,
+    depth: resolveCandleLimit(depth),
     firstStartNs: 0,
     lastFullSeq: 0,
     lastPartialEndNs: 0,
@@ -406,7 +422,7 @@ export default function App() {
     try {
       const myGen = ++candlesReqGenRef.current;
       const interval_ms = Math.max(1, Math.floor(Number(tf) * 1000)) || 1000;
-      const limit = Math.max(1, Number(depth) || 50);
+      const limit = resolveCandleLimit(depth);
       // Always request a full window of `limit` candles for initial/full refresh
       const resp = await apiCandles({ sym, interval_ms, limit });
       // Drop stale responses
@@ -485,7 +501,7 @@ export default function App() {
     try {
       const myGen = ++candlesReqGenRef.current;
       const interval_ms = Math.max(1, Math.floor(Number(tf) * 1000)) || 1000;
-      const limit = Math.max(1, Number(depth) || 50);
+      const limit = resolveCandleLimit(depth);
       const resp = await apiCandles({ sym, interval_ms, limit, last_full_candle_seq: lastSince });
       if (myGen !== candlesReqGenRef.current) return; // stale
       const pl = resp || {};
@@ -601,7 +617,7 @@ export default function App() {
       };
       bySym.set(tSec, next);
       // trim to depth
-      const limit = Math.max(1, Number(depth) || cfg.depth || 50);
+      const limit = resolveCandleLimit(depth, cfg.depth || 0);
       const keys = Array.from(bySym.keys()).sort((a,b)=>a-b).slice(-limit);
       candlesRef.current[sym] = new Map(keys.map(k => [k, bySym.get(k)]));
       if (sym === selectedSym) setCandleData(Array.from(candlesRef.current[sym].values()));
@@ -628,7 +644,7 @@ export default function App() {
     lastFetchedEndNsRef.current = 0;
     candleCfgRef.current = {
       interval_ms: Math.max(1, Math.floor(Number(tf) * 1000)) || 1000,
-      depth: Math.max(1, Number(depth) || 50),
+      depth: resolveCandleLimit(depth, candleCfgRef.current.depth || 0),
       firstStartNs: 0,
       lastFullSeq: 0,
       lastPartialEndNs: 0,

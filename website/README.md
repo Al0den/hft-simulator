@@ -18,6 +18,6 @@ Notes
 - The UI uses relative URLs (`/api/request`, `/ws/...`), Vite proxies them to the gateway.
 - If your gateway runs on a different host/port, edit `vite.config.js` proxy targets.
 - Flow: Login -> Refresh Symbols -> Get Book -> Place/List/Cancel orders; MD trades show under Market Data.
-- For candlesticks, install chart lib (already in package.json): `npm i` (ensures `lightweight-charts` is present). Trades from `trade.print` update candles live; `book.delta` keeps the order book live.
+- For candlesticks, install the chart libs (already in package.json): `npm i` (ensures `react-financial-charts` and peers are present). Trades from `trade.print` update candles live; `book.delta` keeps the order book live.
 
  

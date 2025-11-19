@@ -14,7 +14,7 @@
   "dependencies": {
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "lightweight-charts": "^4.1.0",
+    "react-financial-charts": "^2.0.1",
     "react-router-dom": "^6.26.2"
   },
   "devDependencies": {
