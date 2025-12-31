@@ -57,3 +57,17 @@ Key environment variables exposed for tuning:
 - `GATEWAY_ADMINS_FILE` / `GATEWAY_USERS_FILE`: persistence paths for admin and user stores.
 
 Adjust commands, ports, or volumes in `docker-compose.yml` to fit your deployment targets or to swap Unix sockets for TCP if desired.
+
+## Run the web interface locally
+The React UI in [`website/`](website/) can proxy to your local FastAPI gateway (default `http://localhost:8080`).
+
+1. Start the market engine and gateway as described above (or set `VITE_API_BASE` to another gateway URL).
+2. In a separate terminal, install UI dependencies (Node.js 18+ recommended) and start the dev server:
+   ```bash
+   cd website
+   npm install
+   VITE_API_BASE=http://localhost:8080 npm run dev
+   ```
+3. Open the Vite dev server output (default `http://localhost:5173`). All HTTP and WebSocket calls are proxied to the gateway.
+
+For a production build of the UI, run `npm run build` in `website/` and serve the contents of `website/dist/` behind your preferred web server.
