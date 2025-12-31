@@ -13,7 +13,7 @@
 import { resolveUrl } from './config.js'
 
 async function http(method, path, body, query) {
-  const url = new URL(resolveUrl(path), window.location.origin)
+  const url = new URL(resolveUrl(path))
   if (query && typeof query === 'object') {
     Object.entries(query).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
