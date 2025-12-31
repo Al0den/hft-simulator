@@ -62,7 +62,14 @@ int main(int argc, char** argv) {
   }
 
   // Config (simple defaults; can be extended to CLI/env later)
-  SymbolConfig sym{1, "AAPL", 1, 0, 1'000'000, .tick_decimals = 2, .cash_subunits_per_tick = 1};
+  SymbolConfig sym{
+      .id = 1,
+      .name = "AAPL",
+      .tick_size = 1,
+      .min_price = 0,
+      .max_price = 1'000'000,
+      .tick_decimals = 2,
+      .cash_subunits_per_tick = 1};
 
   Scheduler sched;
   MdPublisher md;
@@ -87,8 +94,14 @@ int main(int argc, char** argv) {
   if (autofill) {
     comms.set_autofill_enabled(true);
   }
-  const std::string cmd_path = "/tmp/hft_cmd.sock";
-  const std::string md_path  = "/tmp/hft_md.sock";
+
+  const auto env_or = [](const char* name, const std::string& fallback) {
+    const char* v = std::getenv(name);
+    return v ? std::string(v) : fallback;
+  };
+
+  const std::string cmd_path = env_or("HFT_CMD_SOCK", "/tmp/hft_cmd.sock");
+  const std::string md_path  = env_or("HFT_MD_SOCK", "/tmp/hft_md.sock");
   if (!comms.start(cmd_path, md_path, !no_log)) {
     std::cerr << "Failed to bind UDS sockets (" << cmd_path << ", " << md_path << ")\n";
     return 1;

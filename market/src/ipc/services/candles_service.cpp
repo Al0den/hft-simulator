@@ -101,7 +101,10 @@ std::string CandleService::build_candles_payload(
   payload += '"'; payload += "candles"; payload += '"'; payload += ':'; payload += '[';
   bool first = true;
   for (const auto &c : out) {
-    if (!first) payload += ','; first = false;
+    if (!first) {
+      payload += ',';
+    }
+    first = false;
     payload += '{';
     payload += '"'; payload += "start_ns"; payload += '"'; payload += ':'; payload += std::to_string(static_cast<unsigned long long>(c.open_time * 1'000'000ull)); payload += ',';
     payload += '"'; payload += "end_ns"; payload += '"'; payload += ':'; payload += std::to_string(static_cast<unsigned long long>(c.close_time * 1'000'000ull)); payload += ',';
