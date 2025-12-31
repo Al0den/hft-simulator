@@ -1,0 +1,38 @@
+version: "3.9"
+
+services:
+  market:
+    image: hft-simulator:latest
+    build:
+      context: .
+    command: ["/opt/hft/bin/market", "--autofill"]
+    environment:
+      HFT_CMD_SOCK: /ipc/hft_cmd.sock
+      HFT_MD_SOCK: /ipc/hft_md.sock
+      HFT_LOG_DIR: /var/log/hft
+    volumes:
+      - ipc:/ipc
+      - logs:/var/log/hft
+    restart: unless-stopped
+
+  gateway:
+    image: hft-simulator:latest
+    depends_on:
+      - market
+    command: ["uvicorn", "server.market_bridge_server:app", "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      CMD_SOCK: /ipc/hft_cmd.sock
+      MD_SOCK: /ipc/hft_md.sock
+      GATEWAY_ADMINS_FILE: /data/admins.txt
+      GATEWAY_USERS_FILE: /data/users.json
+    ports:
+      - "8080:8080"
+    volumes:
+      - ipc:/ipc
+      - data:/data
+    restart: unless-stopped
+
+volumes:
+  ipc:
+  logs:
+  data:

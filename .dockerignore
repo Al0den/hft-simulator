@@ -1,0 +1,13 @@
+build
+cmake-build*
+CMakeFiles
+*.o
+*.obj
+*.log
+__pycache__
+*.pyc
+.git
+.gitignore
+.env
+.vscode
+.idea

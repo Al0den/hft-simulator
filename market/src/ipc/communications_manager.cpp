@@ -15,6 +15,15 @@ namespace ipc {
 
 using namespace hft;
 
+// Provide a wide integer type for cash/quantity products without triggering pedantic
+// warnings about GNU extensions. The __extension__ keyword suppresses the warning at the
+// declaration site while keeping the resulting alias usable in portable code paths.
+#if defined(__SIZEOF_INT128__)
+__extension__ typedef __int128 wide_int;
+#else
+typedef long double wide_int;
+#endif
+
 static inline std::string jstr(const std::string &s) { return ipc::json::jstr(s); }
 
 CommunicationsManager::CommunicationsManager(Scheduler &sched, MdPublisher &md, NetModel &net, Engine &default_engine,
@@ -784,11 +793,11 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
                 auto it2 = it->second.find(cfg.id);
                 return (it2 == it->second.end()) ? 0 : it2->second;
             };
-            auto avail_cash = [&]() -> __int128 {
-                return static_cast<__int128>(acct.cash_subunits) - static_cast<__int128>(acct.reserved_cash_subunits);
+            auto avail_cash = [&]() -> wide_int {
+                return static_cast<wide_int>(acct.cash_subunits) - static_cast<wide_int>(acct.reserved_cash_subunits);
             };
-            auto need_cash = [&]() -> __int128 {
-                return static_cast<__int128>(neo.qty) * static_cast<__int128>(cash_per_unit);
+            auto need_cash = [&]() -> wide_int {
+                return static_cast<wide_int>(neo.qty) * static_cast<wide_int>(cash_per_unit);
             };
             if (!neo.buy) {
                 // Enforce no short sell beyond available (live - reserved)
@@ -1360,7 +1369,24 @@ void CommunicationsManager::pump_once(int poll_timeout_ms) {
             if (!ensure_auth("admin.cash.add"))
                 break;
             auto parse_i64 = [](const std::string &s, int64_t &out)->bool{
-                if (s.empty()) return false; bool neg=false; size_t i=0; if (s[0]=='-'){neg=true; i=1;} int64_t v=0; for (; i<s.size(); ++i){ char c=s[i]; if (c<'0'||c>'9') return false; int d=c-'0'; if (v > (INT64_MAX - d)/10) return false; v = v*10 + d; } out = neg? -v : v; return true; };
+                if (s.empty()) return false;
+                bool neg = false;
+                size_t i = 0;
+                if (s[0] == '-') {
+                    neg = true;
+                    i = 1;
+                }
+                int64_t v = 0;
+                for (; i < s.size(); ++i) {
+                    char c = s[i];
+                    if (c < '0' || c > '9') return false;
+                    int d = c - '0';
+                    if (v > (INT64_MAX - d) / 10) return false;
+                    v = v * 10 + d;
+                }
+                out = neg ? -v : v;
+                return true;
+            };
             hft::TraderID tid = 0;
             if (req->ad_cash.tid != 0) tid = static_cast<hft::TraderID>(req->ad_cash.tid);
             if (tid == 0 && !req->ad_cash.user.empty()) {
