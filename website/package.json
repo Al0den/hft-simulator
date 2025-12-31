@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "VITE_API_BASE=http://localhost:8000 vite",
+    "dev": "VITE_API_BASE=http://localhost:8080 vite",
     "dev:remote": "VITE_API_BASE=http://51.15.127.230 vite",
     "build": "VITE_API_BASE=http://51.15.127.230 vite build",
     "build:remote": "VITE_API_BASE=http://51.15.127.230 vite build",
