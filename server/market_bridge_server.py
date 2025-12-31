@@ -858,7 +858,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Market Bridge Server")
     parser.add_argument("--host", default="0.0.0.0", help="Bind host")
-    parser.add_argument("--port", type=int, default=8000, help="Bind port")
+    parser.add_argument("--port", type=int, default=8080, help="Bind port")
     parser.add_argument("--reload", action="store_true", help="Enable auto-reload")
     parser.add_argument("--verbose", action="store_true", help="Log requests and responses")
     args = parser.parse_args()
