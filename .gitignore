@@ -11,3 +11,4 @@ test.sh
 market/logs/*
 market-client/*
 **/.*
+logs/*
