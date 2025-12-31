@@ -23,6 +23,13 @@ else()
   # AddressSanitizer in Debug builds
   target_compile_options(hft INTERFACE $<$<CONFIG:Debug>:-fsanitize=address -fno-omit-frame-pointer>)
   target_link_options(hft INTERFACE    $<$<CONFIG:Debug>:-fsanitize=address>)
+
+  # On Apple systems compiled with Clang we must link against libc++ explicitly;
+  # otherwise builds can fail with missing symbols such as __hash_memory.
+  if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(hft INTERFACE -stdlib=libc++)
+    target_link_options(hft INTERFACE -stdlib=libc++)
+  endif()
 endif()
 
 # Core sources
