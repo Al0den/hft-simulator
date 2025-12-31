@@ -51,6 +51,14 @@ import hmac
 import hashlib
 import threading
 
+# FastAPI 0.110 with Pydantic 1.x does not yet support Python 3.13+.
+# Provide a clear error instead of the opaque Pydantic ConfigError raised during import.
+if sys.version_info >= (3, 13):
+    raise SystemExit(
+        "Python 3.13+ is not supported by this gateway. "
+        "Please run it with Python 3.11 or 3.12 (matching the packaged dependencies)."
+    )
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from fastapi import Body, Request, Response
 from fastapi.responses import JSONResponse
