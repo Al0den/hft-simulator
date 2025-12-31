@@ -54,6 +54,7 @@ import threading
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Query
 from fastapi import Body, Request, Response
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Tuple
 
@@ -538,6 +539,17 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Market Bridge Server", version="0.1.0", lifespan=lifespan)
+
+cors_origins = settings.allowed_origins or ["*"]
+cors_allow_credentials = settings.enable_auth and cors_origins != ["*"]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=cors_allow_credentials,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # --------------------------- Pydantic models for requests -----------------------------
