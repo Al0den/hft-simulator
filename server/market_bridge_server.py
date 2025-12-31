@@ -125,21 +125,39 @@ class CmdClient:
         self._pending: Dict[str, asyncio.Future] = {}
         self._unicast_handlers: List[Callable[[Dict[str, Any]], None]] = []
         self._rx_task: Optional[asyncio.Task] = None
+        self._connect_task: Optional[asyncio.Task] = None
         self._connected_evt = asyncio.Event()
 
-    async def start(self) -> None:
-        await self._connect()
-        if not self._rx_task or self._rx_task.done():
-            self._rx_task = asyncio.create_task(self._reader_loop(), name="cmd_reader")
+    async def start(self, wait_for_connection: bool = True) -> None:
+        """Start background connection management.
 
-    async def _connect(self) -> None:
-        # Reconnect loop until success
+        If ``wait_for_connection`` is False the caller will not block while the
+        Unix socket is unavailable (e.g. when the market process has not
+        started yet). Callers that need an active connection should pass
+        ``wait_for_connection=True`` or await ``self._connected_evt``.
+        """
+        if not self._connect_task or self._connect_task.done():
+            self._connect_task = asyncio.create_task(
+                self._connection_loop(), name="cmd_connect_loop"
+            )
+        if wait_for_connection:
+            await self._connected_evt.wait()
+
+    async def _connection_loop(self) -> None:
         while True:
             try:
-                self._reader, self._writer = await asyncio.open_unix_connection(self.path)
+                self._reader, self._writer = await asyncio.open_unix_connection(
+                    self.path
+                )
                 self._connected_evt.set()
-                return
-            except Exception as e:
+                if not self._rx_task or self._rx_task.done():
+                    self._rx_task = asyncio.create_task(
+                        self._reader_loop(), name="cmd_reader"
+                    )
+                await self._rx_task
+            except Exception:
+                pass
+            finally:
                 self._connected_evt.clear()
                 await asyncio.sleep(0.5)
 
@@ -149,9 +167,7 @@ class CmdClient:
             try:
                 line = await self._reader.readline()
                 if not line:
-                    # Server closed; attempt reconnect
-                    await self._connect()
-                    continue
+                    break
                 msg = json.loads(line.decode("utf-8"))
                 # Route responses vs unicast events
                 t = msg.get("type")
@@ -168,6 +184,7 @@ class CmdClient:
                             pass
             except Exception:
                 await asyncio.sleep(0.2)
+                break
 
     def add_unicast_handler(self, h: Callable[[Dict[str, Any]], None]) -> Callable[[], None]:
         self._unicast_handlers.append(h)
@@ -220,20 +237,35 @@ class MdHub:
         self._reader: Optional[asyncio.StreamReader] = None
         self._writer: Optional[asyncio.StreamWriter] = None
         self._rx_task: Optional[asyncio.Task] = None
+        self._connect_task: Optional[asyncio.Task] = None
+        self._connected_evt = asyncio.Event()
         self._clients: Set[_WSClient] = set()
         self._clients_lock = asyncio.Lock()
 
-    async def start(self) -> None:
-        await self._connect()
-        if not self._rx_task or self._rx_task.done():
-            self._rx_task = asyncio.create_task(self._reader_loop(), name="md_reader")
+    async def start(self, wait_for_connection: bool = True) -> None:
+        if not self._connect_task or self._connect_task.done():
+            self._connect_task = asyncio.create_task(
+                self._connection_loop(), name="md_connect_loop"
+            )
+        if wait_for_connection:
+            await self._connected_evt.wait()
 
-    async def _connect(self) -> None:
+    async def _connection_loop(self) -> None:
         while True:
             try:
-                self._reader, self._writer = await asyncio.open_unix_connection(self.path)
-                return
+                self._reader, self._writer = await asyncio.open_unix_connection(
+                    self.path
+                )
+                self._connected_evt.set()
+                if not self._rx_task or self._rx_task.done():
+                    self._rx_task = asyncio.create_task(
+                        self._reader_loop(), name="md_reader"
+                    )
+                await self._rx_task
             except Exception:
+                pass
+            finally:
+                self._connected_evt.clear()
                 await asyncio.sleep(0.5)
 
     async def _reader_loop(self) -> None:
@@ -242,14 +274,14 @@ class MdHub:
             try:
                 line = await self._reader.readline()
                 if not line:
-                    await self._connect()
-                    continue
+                    break
                 msg = json.loads(line.decode("utf-8"))
                 if msg.get("type") == "event" and msg.get("route") == "broadcast":
                     sym = msg.get("payload", {}).get("sym")
                     await self._broadcast(msg, sym)
             except Exception:
                 await asyncio.sleep(0.1)
+                break
 
     async def register(self, ws: WebSocket, symbols: Optional[Set[str]]) -> _WSClient:
         client = _WSClient(ws=ws, symbol_filter=(set(s.upper() for s in symbols) if symbols else None))
@@ -493,8 +525,8 @@ def _passkey_expected_proof(passkey: str, nonce_b64: str) -> str:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    await cmd.start()
-    await md.start()
+    await cmd.start(wait_for_connection=False)
+    await md.start(wait_for_connection=False)
     print(
         f"[startup] Auth enabled: {settings.enable_auth}"
         f" | cookie_secure={settings.cookie_secure}"
