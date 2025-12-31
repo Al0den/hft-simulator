@@ -57,7 +57,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from typing import Tuple
 
-from config import get_settings
+from .config import get_settings
 
 CMD_SOCK = os.environ.get("CMD_SOCK", "/tmp/hft_cmd.sock")
 MD_SOCK = os.environ.get("MD_SOCK", "/tmp/hft_md.sock")
