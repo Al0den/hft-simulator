@@ -16,7 +16,7 @@ A simple high-frequency trading market simulator with a C++ exchange engine and 
    ./build/market/market --autofill
    ```
 
-3. **Start the FastAPI gateway** in a virtual environment:
+3. **Start the FastAPI gateway** in a virtual environment (Python 3.11 or 3.12; Python 3.13+ is not supported by FastAPI/Pydantic 1.x yet):
    ```bash
    python -m venv .venv
    source .venv/bin/activate
