@@ -40,4 +40,4 @@ COPY --from=build /tmp/build/market/main_sim ./bin/main_sim
 COPY --from=build /tmp/build/market/candles_test ./bin/candles_test
 
 EXPOSE 8080
-CMD ["uvicorn", "server.market_bridge_server:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "server.app:app", "--host", "0.0.0.0", "--port", "8080"]

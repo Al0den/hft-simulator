@@ -2,12 +2,107 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vite + React</title>
+    <title>HFT Simulator Control Panel</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <header>
+      <h1>HFT Simulator</h1>
+      <p class="subtitle">Simple web console that drives the Python gateway and C++ market</p>
+    </header>
+
+    <main>
+      <section class="card">
+        <h2>Gateway connection</h2>
+        <div class="field-group">
+          <label for="apiBase">API base URL</label>
+          <input id="apiBase" type="text" value="http://localhost:8080" />
+        </div>
+        <button id="loginBtn">Start Session</button>
+        <p class="muted" id="sessionInfo">No session yet</p>
+      </section>
+
+      <section class="card">
+        <h2>Symbols &amp; books</h2>
+        <div class="actions">
+          <button id="refreshSymbols">Load symbols</button>
+          <div class="field-group inline">
+            <label for="bookSymbol">Symbol</label>
+            <input id="bookSymbol" type="text" placeholder="AAPL" />
+          </div>
+          <button id="loadBook">Get book</button>
+        </div>
+        <pre id="symbolsOut" class="output"></pre>
+        <pre id="bookOut" class="output"></pre>
+      </section>
+
+      <section class="card">
+        <h2>Orders</h2>
+        <div class="grid">
+          <label>Symbol <input id="orderSymbol" type="text" placeholder="AAPL" /></label>
+          <label>Side
+            <select id="orderSide">
+              <option value="buy">Buy</option>
+              <option value="sell">Sell</option>
+            </select>
+          </label>
+          <label>Quantity <input id="orderQty" type="number" value="1" min="1" /></label>
+          <label>Type
+            <select id="orderType">
+              <option value="limit">Limit</option>
+              <option value="ATP">ATP</option>
+            </select>
+          </label>
+          <label>Price (for limit)
+            <input id="orderPrice" type="text" placeholder="100.00" />
+          </label>
+          <label>Time in force
+            <select id="orderTif">
+              <option value="GTC">GTC</option>
+              <option value="IOC">IOC</option>
+              <option value="FOK">FOK</option>
+            </select>
+          </label>
+        </div>
+        <button id="submitOrder">Place order</button>
+        <button id="refreshOrders">List orders</button>
+        <div class="field-group inline">
+          <label for="cancelOrderId">Cancel order id</label>
+          <input id="cancelOrderId" type="text" placeholder="order id or client id" />
+        </div>
+        <button id="cancelOrder">Cancel</button>
+        <pre id="ordersOut" class="output"></pre>
+      </section>
+
+      <section class="card">
+        <h2>Portfolio</h2>
+        <button id="loadPortfolio">Refresh</button>
+        <pre id="portfolioOut" class="output"></pre>
+      </section>
+
+      <section class="card">
+        <h2>Market data stream</h2>
+        <div class="field-group inline">
+          <label for="mdSymbols">Symbols filter (comma separated, optional)</label>
+          <input id="mdSymbols" type="text" placeholder="AAPL,MSFT" />
+        </div>
+        <button id="connectMd">Connect</button>
+        <pre id="mdOut" class="output"></pre>
+      </section>
+
+      <section class="card">
+        <h2>Order events (unicast)</h2>
+        <p class="muted">Requires an active session; events arrive on the CMD socket for your login.</p>
+        <button id="connectUnicast">Listen</button>
+        <pre id="unicastOut" class="output"></pre>
+      </section>
+    </main>
+
+    <footer>
+      <p class="muted">All calls pass through the FastAPI gateway and into the C++ market over Unix sockets.</p>
+    </footer>
+
+    <script src="app.js"></script>
   </body>
 </html>
