@@ -4,7 +4,7 @@
 *__pycache__/
 *.pyc
 .env
-**/.cmake/**   
+**/.cmake/**
 **.test
 **/build/*
 test.sh
@@ -12,3 +12,6 @@ market/logs/*
 market-client/*
 **/.*
 logs/*
+node_modules/
+website/node_modules/
+website/dist/

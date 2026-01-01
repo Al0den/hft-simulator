@@ -1,14 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'https://esm.sh/react@18.2.0';
-import { createRoot } from 'https://esm.sh/react-dom@18.2.0/client';
-import {
-  HashRouter,
-  Routes,
-  Route,
-  Link,
-  Navigate,
-  useNavigate,
-  useLocation,
-} from 'https://esm.sh/react-router-dom@6.22.3';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { HashRouter, Routes, Route, Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import './style.css';
 
 const GatewayContext = React.createContext(null);
 const DEFAULT_SERVER = 'http://localhost:8080';
@@ -112,7 +105,9 @@ function GatewayProvider({ children }) {
 
   useEffect(() => {
     connect(baseUrl).catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    // We intentionally run this once on mount to try the default gateway
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const value = useMemo(
     () => ({
@@ -185,7 +180,8 @@ function Layout() {
 }
 
 function ConnectionPage() {
-  const { baseUrl, setBaseUrl, sessionToken, connectionState, connectionError, sessionMeta, connect, logs } = useGateway();
+  const { baseUrl, setBaseUrl, sessionToken, connectionState, connectionError, sessionMeta, connect, logs } =
+    useGateway();
   const [isSubmitting, setSubmitting] = useState(false);
   const handleSubmit = async (evt) => {
     evt.preventDefault();
@@ -331,7 +327,7 @@ function MarketOverview() {
     <div className="panel">
       <div className="panel-header">
         <div>
-          <h2>Live symbols & book</h2>
+          <h2>Live symbols &amp; book</h2>
           <p>Books stream automatically via WebSocket.</p>
         </div>
         <SymbolSelect symbols={symbols} value={selected} onChange={setSelected} />
@@ -520,25 +516,21 @@ function OrderBookTable({ book }) {
   return (
     <div className="book-table">
       <div className="book-head">
-        <div>Ask Qty</div>
-        <div>Ask Price</div>
-        <div>Bid Price</div>
-        <div>Bid Qty</div>
+        <div>Bid</div>
+        <div>Price</div>
+        <div>Ask</div>
       </div>
-      <div className="book-body">
-        {rows.map((_, idx) => {
-          const ask = book?.asks?.[idx];
-          const bid = book?.bids?.[idx];
-          return (
-            <div key={idx} className="book-row">
-              <div className="ask">{ask ? ask[1] : ''}</div>
-              <div className="ask">{ask ? ask[0] : ''}</div>
-              <div className="bid">{bid ? bid[0] : ''}</div>
-              <div className="bid">{bid ? bid[1] : ''}</div>
-            </div>
-          );
-        })}
-      </div>
+      {rows.map((_, idx) => {
+        const bid = book?.bids?.[idx];
+        const ask = book?.asks?.[idx];
+        return (
+          <div className="book-row" key={idx}>
+            <div className="bid">{bid ? `${bid[1] || bid.qty || bid.size || '?'} @ ${bid[0] || bid.price || '?'}` : '—'}</div>
+            <div className="price-level">{bid?.[0] ?? bid?.price ?? ask?.[0] ?? ask?.price ?? '—'}</div>
+            <div className="ask">{ask ? `${ask[0] || ask.price || '?'} @ ${ask[1] || ask.qty || ask.size || '?'}` : '—'}</div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -549,7 +541,10 @@ function OrdersPanel() {
 
   const refresh = useCallback(() => {
     api('/orders')
-      .then((data) => setOrders(data?.orders || []))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : Array.isArray(data?.orders) ? data.orders : [];
+        setOrders(list);
+      })
       .catch(() => setOrders([]));
   }, [api]);
 
@@ -571,54 +566,57 @@ function OrdersPanel() {
       <div className="panel-header">
         <div>
           <h2>Orders</h2>
-          <p>Live order status and completion ratios.</p>
+          <p>Live order status with periodic refresh.</p>
         </div>
       </div>
-      <div className="table">
-        <div className="table-head">
-          <div>Order ID</div>
-          <div>Symbol</div>
-          <div>Side</div>
-          <div>Price</div>
-          <div>Qty</div>
-          <div>Filled</div>
-          <div>Completion</div>
-          <div>Status</div>
-        </div>
-        <div className="table-body">
-          {orders.map((order) => {
-            const completion = order.qty ? Math.min(1, (order.filled || 0) / order.qty) : 0;
-            return (
-              <div key={order.order_id} className="table-row">
-                <div className="mono">{order.order_id}</div>
-                <div>{order.sym}</div>
-                <div className={order.side === 'buy' ? 'pill bid' : 'pill ask'}>{order.side}</div>
-                <div>{order.price || '—'}</div>
-                <div>{order.qty}</div>
-                <div>{order.filled ?? 0}</div>
-                <div>
-                  <Progress value={completion} />
-                </div>
-                <div className={`pill ${statusClass(order.status)}`}>{order.status}</div>
-              </div>
-            );
-          })}
-          {!orders.length && <div className="muted">No live orders yet.</div>}
-        </div>
+      <div className="order-list">
+        {orders.length ? (
+          orders.map((order) => <OrderCard key={order.order_id || order.client_order_id} order={order} />)
+        ) : (
+          <div className="muted">No orders yet.</div>
+        )}
       </div>
     </div>
   );
 }
 
-function statusClass(status) {
-  if (status === 'filled') return 'success';
-  if (status === 'cancelled') return 'danger';
-  if (status === 'partially_filled') return 'bid';
-  return 'idle';
+function OrderCard({ order }) {
+  return (
+    <div className="order-card">
+      <div className="order-row">
+        <div className="pill muted">{order.sym}</div>
+        <div className={`pill ${order.side === 'buy' ? 'bid' : 'ask'}`}>{order.side}</div>
+        <div className="pill muted">{order.type}</div>
+      </div>
+      <div className="order-row">
+        <div>
+          <div className="label">Quantity</div>
+          <div className="value">{order.qty}</div>
+        </div>
+        <div>
+          <div className="label">Price</div>
+          <div className="value">{order.price ?? '—'}</div>
+        </div>
+        <div>
+          <div className="label">Filled</div>
+          <div className="value">{order.filled_qty ?? 0}</div>
+        </div>
+        <div>
+          <div className="label">Status</div>
+          <div className="value">{order.status ?? 'unknown'}</div>
+        </div>
+      </div>
+      <div className="order-row">
+        <div className="label">Order ID</div>
+        <div className="value">{order.order_id || order.client_order_id}</div>
+      </div>
+      {order.progress != null && <ProgressBar value={order.progress} />}
+    </div>
+  );
 }
 
-function Progress({ value }) {
-  const pct = Math.round((value || 0) * 100);
+function ProgressBar({ value }) {
+  const pct = Math.min(100, Math.max(0, Math.round(value * 100)));
   return (
     <div className="progress">
       <div className="progress-bar" style={{ width: `${pct}%` }} />
@@ -692,9 +690,8 @@ function PortfolioPanel() {
 }
 
 function EventStream() {
-  const { logs, latestEvent } = useGateway();
+  const { logs, latestEvent, baseUrl } = useGateway();
   const [mdEvents, setMdEvents] = useState([]);
-  const { baseUrl } = useGateway();
   const wsRef = useRef(null);
 
   useEffect(() => {
@@ -705,7 +702,9 @@ function EventStream() {
       try {
         const parsed = JSON.parse(evt.data);
         setMdEvents((prev) => [parsed, ...prev].slice(0, 100));
-      } catch {}
+      } catch (err) {
+        console.error('Failed to parse market data event', err);
+      }
     };
     return () => ws.close();
   }, [baseUrl]);
@@ -720,13 +719,21 @@ function EventStream() {
       </div>
       <div className="logs compact">
         <div className="panel-subheader">Unicast</div>
-        <div className="log-feed">
-          {latestEvent ? <pre>{JSON.stringify(latestEvent, null, 2)}</pre> : <div className="muted">Waiting…</div>}
-        </div>
+        <div className="log-feed">{latestEvent ? <pre>{JSON.stringify(latestEvent, null, 2)}</pre> : <div className="muted">Waiting…</div>}</div>
         <div className="panel-subheader">Market data</div>
         <div className="log-feed">
           {mdEvents.map((evt, idx) => (
             <pre key={idx}>{JSON.stringify(evt, null, 2)}</pre>
+          ))}
+        </div>
+        <div className="panel-subheader">Connection log</div>
+        <div className="log-feed">
+          {logs.map((entry, idx) => (
+            <div key={idx} className={`log-entry ${entry.level || 'info'}`}>
+              <div className="log-meta">{entry.ts}</div>
+              <div className="log-message">{entry.message}</div>
+              {entry.data && <pre>{JSON.stringify(entry.data, null, 2)}</pre>}
+            </div>
           ))}
         </div>
       </div>
@@ -737,9 +744,13 @@ function EventStream() {
 async function safeJson(resp) {
   try {
     return await resp.json();
-  } catch {
+  } catch (err) {
     return null;
   }
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);
