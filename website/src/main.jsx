@@ -268,25 +268,26 @@ function MarketPage() {
 function useSymbols() {
   const { api, latestEvent } = useGateway();
   const [symbols, setSymbols] = useState([]);
+
+  const normalizeSymbols = useCallback((data) => {
+    const list = Array.isArray(data) ? data : Array.isArray(data?.symbols) ? data.symbols : [];
+    return list
+      .map((item) => (typeof item === 'string' ? item : item?.sym || null))
+      .filter(Boolean);
+  }, []);
   useEffect(() => {
     api('/symbols')
-      .then((data) => {
-        const list = Array.isArray(data) ? data : Array.isArray(data?.symbols) ? data.symbols : [];
-        setSymbols(list);
-      })
+      .then((data) => setSymbols(normalizeSymbols(data)))
       .catch(() => setSymbols([]));
-  }, [api]);
+  }, [api, normalizeSymbols]);
 
   useEffect(() => {
     if (latestEvent?.op === 'symbols.dir.update') {
       api('/symbols')
-        .then((data) => {
-          const list = Array.isArray(data) ? data : Array.isArray(data?.symbols) ? data.symbols : [];
-          setSymbols(list);
-        })
+        .then((data) => setSymbols(normalizeSymbols(data)))
         .catch(() => {});
     }
-  }, [latestEvent, api]);
+  }, [latestEvent, api, normalizeSymbols]);
 
   return symbols;
 }
