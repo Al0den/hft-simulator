@@ -4,7 +4,7 @@ import time
 import uuid
 from typing import Dict, Optional, Set
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, root_validator
 
@@ -161,8 +161,21 @@ async def health() -> Dict[str, str]:
 
 
 @app.post("/login")
-async def login() -> Dict[str, str]:
-    entry = await sessions.create()
+async def login(request: Request, response: Response) -> Dict[str, str]:
+    cookie_token = request.cookies.get("hft_session")
+    entry: SessionEntry
+    try:
+        entry = await sessions.get(cookie_token)
+    except HTTPException:
+        entry = await sessions.create()
+
+    response.set_cookie(
+        "hft_session",
+        entry.token,
+        max_age=24 * 3600,
+        httponly=False,
+        samesite="lax",
+    )
     return {"session": entry.token, "market_session": entry.session, "user": entry.user}
 
 

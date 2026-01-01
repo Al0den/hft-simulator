@@ -30,6 +30,7 @@ function GatewayProvider({ children }) {
       const resp = await fetch(`${baseUrl.replace(/\/$/, '')}${path}`, {
         ...options,
         headers,
+        credentials: 'include',
       });
       const detail = await safeJson(resp);
       if (!resp.ok) {
@@ -48,7 +49,10 @@ function GatewayProvider({ children }) {
       setConnectionError(null);
       log({ level: 'info', message: `Connecting to ${normalized || DEFAULT_SERVER}…` });
       try {
-        const resp = await fetch(`${normalized || DEFAULT_SERVER}/login`, { method: 'POST' });
+        const resp = await fetch(`${normalized || DEFAULT_SERVER}/login`, {
+          method: 'POST',
+          credentials: 'include',
+        });
         if (!resp.ok) {
           const detail = await safeJson(resp);
           throw new Error(detail?.detail || resp.statusText);
