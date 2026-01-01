@@ -1,6 +1,6 @@
 # hft-simulator
 
-A simple high-frequency trading market simulator with a C++ exchange engine and a Python FastAPI gateway that exposes REST and WebSocket endpoints over Unix domain sockets.
+A simple high-frequency trading market simulator with a C++ exchange engine and a Python FastAPI gateway that exposes REST and WebSocket endpoints over Unix domain sockets. All trading, portfolio, and market-data operations are executed inside the C++ market service; the Python server only proxies requests and events over the configured sockets.
 
 ## Local build and run
 1. **Build the C++ binaries**
@@ -24,6 +24,8 @@ A simple high-frequency trading market simulator with a C++ exchange engine and 
 
    CMD_SOCK=/tmp/hft_cmd.sock MD_SOCK=/tmp/hft_md.sock \
    uvicorn server.market_bridge_server:app --host 0.0.0.0 --port 8080
+
+   # The gateway also honors HFT_CMD_SOCK/HFT_MD_SOCK, matching the C++ market defaults.
    ```
 
 ## Container image (multi-stage)

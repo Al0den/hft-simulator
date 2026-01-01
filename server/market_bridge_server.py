@@ -24,8 +24,8 @@ Run:
   uvicorn market_bridge_server:app --reload --port 8080
 
 Env vars:
-  CMD_SOCK=/tmp/hft_cmd.sock
-  MD_SOCK=/tmp/hft_md.sock
+  CMD_SOCK=/tmp/hft_cmd.sock (or HFT_CMD_SOCK for C++ market default)
+  MD_SOCK=/tmp/hft_md.sock (or HFT_MD_SOCK for C++ market default)
 
 Notes:
 - Single shared CMD connection with request/response correlation.
@@ -60,8 +60,6 @@ from typing import Tuple
 
 from .config import get_settings
 
-CMD_SOCK = os.environ.get("CMD_SOCK", "/tmp/hft_cmd.sock")
-MD_SOCK = os.environ.get("MD_SOCK", "/tmp/hft_md.sock")
 PROTOCOL_VERSION = "1.0"
 
 # Settings need to be initialized before any module-level usage (e.g. AdminStore)
@@ -372,7 +370,7 @@ class UserRegistry:
 
         # Create a new per-user CMD client and login to Market
         new_uid = uuid.uuid4().hex
-        client = CmdClient(CMD_SOCK)
+        client = CmdClient(settings.cmd_sock)
         await client.start()
         # Perform market login to obtain user/session
         rsp = await client.request("auth.login", {})
@@ -906,6 +904,6 @@ if __name__ == "__main__":
     uvicorn.run("server.market_bridge_server:app", host=args.host, port=args.port, reload=args.reload)
 
 
-cmd = CmdClient(CMD_SOCK)
-md = MdHub(MD_SOCK)
+cmd = CmdClient(settings.cmd_sock)
+md = MdHub(settings.md_sock)
 unicast_hub = UnicastHub()
