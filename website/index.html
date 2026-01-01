@@ -9,32 +9,57 @@
   <body>
     <header>
       <h1>HFT Simulator</h1>
-      <p class="subtitle">Simple web console that drives the Python gateway and C++ market</p>
+      <p class="subtitle">Live control panel for the gateway and C++ market</p>
     </header>
 
     <main>
       <section class="card">
-        <h2>Gateway connection</h2>
-        <div class="field-group">
-          <label for="apiBase">API base URL</label>
-          <input id="apiBase" type="text" value="http://localhost:8080" />
+        <div class="section-head">
+          <h2>Gateway connection</h2>
+          <span class="pill" id="connectionStatus">Connecting…</span>
         </div>
-        <button id="loginBtn">Start Session</button>
-        <p class="muted" id="sessionInfo">No session yet</p>
+        <p class="muted">The page will auto-connect using the first reachable address.</p>
+        <div class="server-grid">
+          <div class="field-group">
+            <label for="apiBase">Detected server</label>
+            <input id="apiBase" type="text" value="http://localhost:8080" readonly />
+          </div>
+          <div class="field-group">
+            <label>Connection log</label>
+            <pre id="connectionLog" class="output small"></pre>
+          </div>
+        </div>
+        <p class="muted" id="sessionInfo">Trying available servers…</p>
+        <button id="retryConnect" class="ghost">Retry connection</button>
       </section>
 
       <section class="card">
-        <h2>Symbols &amp; books</h2>
+        <div class="section-head">
+          <h2>Live symbols &amp; book</h2>
+          <span class="badge" id="bookStreamState">Idle</span>
+        </div>
         <div class="actions">
-          <button id="refreshSymbols">Load symbols</button>
-          <div class="field-group inline">
-            <label for="bookSymbol">Symbol</label>
-            <input id="bookSymbol" type="text" placeholder="AAPL" />
+          <div class="field-group">
+            <label for="bookSymbol">Active symbol</label>
+            <select id="bookSymbol">
+              <option>Loading…</option>
+            </select>
           </div>
-          <button id="loadBook">Get book</button>
+          <p class="muted">Book updates stream automatically over WebSocket—no refresh needed.</p>
         </div>
         <pre id="symbolsOut" class="output"></pre>
-        <pre id="bookOut" class="output"></pre>
+        <div class="book-grid">
+          <div>
+            <h3>Top of book</h3>
+            <div id="topOfBook" class="pill-row">
+              <span class="pill muted">Waiting for data…</span>
+            </div>
+          </div>
+          <div>
+            <h3>Latest message</h3>
+            <pre id="bookOut" class="output"></pre>
+          </div>
+        </div>
       </section>
 
       <section class="card">
@@ -82,19 +107,17 @@
       </section>
 
       <section class="card">
-        <h2>Market data stream</h2>
-        <div class="field-group inline">
-          <label for="mdSymbols">Symbols filter (comma separated, optional)</label>
-          <input id="mdSymbols" type="text" placeholder="AAPL,MSFT" />
+        <div class="section-head">
+          <h2>Market data stream</h2>
+          <span class="badge" id="mdStreamState">Idle</span>
         </div>
-        <button id="connectMd">Connect</button>
+        <p class="muted">You are always connected while the gateway session is active.</p>
         <pre id="mdOut" class="output"></pre>
       </section>
 
       <section class="card">
         <h2>Order events (unicast)</h2>
         <p class="muted">Requires an active session; events arrive on the CMD socket for your login.</p>
-        <button id="connectUnicast">Listen</button>
         <pre id="unicastOut" class="output"></pre>
       </section>
     </main>
