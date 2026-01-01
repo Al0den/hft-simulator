@@ -1,42 +1,209 @@
-#root {
-  max-width: 1280px;
+:root {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #0f172a;
+  background-color: #f8fafc;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at top left, #eef2ff, #f8fafc 60%);
+}
+
+.app-shell {
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
+  padding: 24px;
 }
 
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
-}
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
-}
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
 }
 
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+.app-header h1 {
+  margin: 0;
+  font-size: 28px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
+.sub {
+  margin: 4px 0 0;
+  color: #475569;
 }
 
-.card {
-  padding: 2em;
+.session-box {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
-.read-the-docs {
-  color: #888;
+.pill {
+  background: #e0f2fe;
+  color: #0c4a6e;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-weight: 600;
 }
+
+.alert {
+  background: #fef2f2;
+  border: 1px solid #fecdd3;
+  color: #b91c1c;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.login-form {
+  display: flex;
+  gap: 8px;
+}
+
+.login-form input {
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  min-width: 200px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.panel {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+  border: 1px solid #e2e8f0;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+label {
+  font-weight: 600;
+  color: #0f172a;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+input, select, button {
+  font-family: inherit;
+}
+
+input, select {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+button {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: none;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(120deg, #0ea5e9, #2563eb);
+  color: white;
+  transition: transform 0.1s ease, opacity 0.1s ease;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+button.ghost {
+  background: transparent;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+}
+
+button.primary {
+  background: linear-gradient(120deg, #22c55e, #16a34a);
+  color: white;
+}
+
+button.danger {
+  background: linear-gradient(120deg, #f97316, #ef4444);
+  color: white;
+}
+
+.side-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.table {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-head, .table-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.table-head {
+  background: #f8fafc;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.table-row:nth-child(even) {
+  background: #f8fafc;
+}
+
+.table-row span {
+  color: #0f172a;
+}
+
+.table-row .right {
+  text-align: right;
+}
+
+.orders .table-head, .orders .table-row {
+  grid-template-columns: 0.6fr 0.9fr 0.8fr 0.8fr 0.9fr 1fr 1fr;
+}
+
+.status-pill {
+  background: #eef2ff;
+  padding: 6px 10px;
+  border-radius: 999px;
+  display: inline-block;
+  text-transform: capitalize;
+}
+
+.text-buy { color: #16a34a; font-weight: 700; }
+.text-sell { color: #ef4444; font-weight: 700; }
+
+.muted {
+  color: #6b7280;
+}
+
+.right { text-align: right; }
+
+.panel h2 { margin: 0; }

@@ -1,31 +1,30 @@
-HFT Simulator — React Trading UI (Vite)
+# HFT Simulator — Minimal Trading UI
 
-Overview
-- React app that talks to the FastAPI gateway and streams market data.
-- Dev server proxies HTTP `/api` and WS `/ws/*` to `http://51.15.127.230`.
+A simplified React front-end for placing demo trades against the FastAPI server in `server/market_bridge_server.py`. The UI focuses on two flows:
 
-Commands
-- `npm run dev` — start Vite dev server at `http://localhost:5173`.
+1. Sign in with a username (session cookie is set so you stay logged in on refresh).
+2. Place buy/sell orders against synthetic symbols and review/cancel them.
+
+## Running the UI
+
+```bash
+cd website
+npm install
+VITE_API_BASE=http://localhost:8080 npm run dev
+```
+
+The dev server runs on http://localhost:5173 and calls the API at `VITE_API_BASE`.
+
+## Available Scripts
+- `npm run dev` — start the Vite dev server (defaults API base to http://localhost:8080).
 - `npm run build` — production build to `dist/`.
 - `npm run preview` — preview the production build locally.
 
-Dev Setup (local gateway)
-1) Start the FastAPI gateway (e.g., `uvicorn server.market_bridge_server:app --host 0.0.0.0 --port 8080`).
-2) In this folder, install deps and start Vite with the gateway URL:
-   ```bash
-   npm install
-   VITE_API_BASE=http://localhost:8080 npm run dev
-   ```
-3) Open `http://localhost:5173` and log in; HTTP and WS traffic proxy to the gateway.
-
-Connecting to a remote gateway
-- Use `npm run dev:remote` to proxy to the hosted demo (`http://51.15.127.230`).
-- For a different target, set `VITE_API_BASE=<http://your-gateway:port>` (Vite will derive the WS URL automatically) or edit `vite.config.js`.
-
-Notes
-- The UI uses relative URLs (`/api/request`, `/ws/...`), Vite proxies them to the gateway.
-- If your gateway runs on a different host/port, edit `vite.config.js` proxy targets.
-- Flow: Login -> Refresh Symbols -> Get Book -> Place/List/Cancel orders; MD trades show under Market Data.
-- For candlesticks, install the chart libs (already in package.json): `npm i` (ensures `react-financial-charts` and peers are present). Trades from `trade.print` update candles live; `book.delta` keeps the order book live.
-
- 
+## API Assumptions
+The UI expects the server to provide the following endpoints with cookie-based sessions:
+- `POST /api/login` — returns a session and sets `session_id` cookie.
+- `GET /api/session` — restore the current session.
+- `GET /api/symbols` — list supported symbols.
+- `GET /api/quotes` — simple bid/ask data.
+- `POST /api/order` and `GET /api/orders` — place and review trades.
+- `DELETE /api/order/{id}` — cancel an order.
