@@ -260,6 +260,8 @@ async def ws_unicast(ws: WebSocket, session: str = Query(..., description="Sessi
 
 
 def _unwrap_payload(resp: Dict) -> Dict:
+    if not isinstance(resp, dict) or resp.get("type") != "response":
+        raise HTTPException(status_code=502, detail="Invalid response from market")
     payload = resp.get("payload") if isinstance(resp, dict) else None
     if not isinstance(payload, dict):
         raise HTTPException(status_code=502, detail="Invalid response from market")

@@ -2,9 +2,15 @@ import asyncio
 import json
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional, Set
 
 PROTOCOL_VERSION = "1.0"
+
+
+def _rfc3339_ms() -> str:
+    now = datetime.now(timezone.utc)
+    return now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{int(now.microsecond / 1000):03d}Z"
 
 
 class CmdClient:
@@ -64,6 +70,8 @@ class CmdClient:
                 msg = json.loads(line.decode("utf-8"))
             except Exception:
                 continue
+            if not isinstance(msg, dict):
+                continue
             msg_type = msg.get("type")
             if msg_type == "response":
                 corr_id = msg.get("corr_id")
@@ -76,6 +84,14 @@ class CmdClient:
                         handler(msg)
                     except Exception:
                         pass
+        self._fail_pending()
+
+    def _fail_pending(self) -> None:
+        for corr_id, fut in list(self._pending.items()):
+            if fut.done():
+                continue
+            fut.set_exception(RuntimeError("CMD socket disconnected"))
+            self._pending.pop(corr_id, None)
 
     def add_unicast_handler(self, handler: Callable[[Dict[str, Any]], None]) -> Callable[[], None]:
         self._unicast_handlers.add(handler)
@@ -97,6 +113,7 @@ class CmdClient:
             "type": "request",
             "ver": PROTOCOL_VERSION,
             "msg_id": msg_id,
+            "ts": _rfc3339_ms(),
             "op": op,
             "payload": payload or {},
         }

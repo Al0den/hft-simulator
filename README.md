@@ -1,6 +1,6 @@
 # hft-simulator
 
-A simple high-frequency trading market simulator with a C++ exchange engine and a Python FastAPI gateway that exposes REST and WebSocket endpoints over Unix domain sockets. All trading, portfolio, and market-data operations are executed inside the C++ market service; the Python server only proxies requests and events over the configured sockets.
+A simple high-frequency trading market simulator with a C++ exchange engine and a Python FastAPI gateway that exposes REST and WebSocket endpoints over Unix domain sockets. All trading, portfolio, and market-data operations are executed inside the C++ market service; the Python server only proxies requests and events over the configured sockets using the JSON envelope defined in [`market/docs/IPC.md`](market/docs/IPC.md).
 
 ## Local build and run
 1. **Build the C++ binaries**
