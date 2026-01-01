@@ -50,6 +50,13 @@ h2 {
   margin-bottom: 0.75rem;
 }
 
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 button {
   background: var(--accent);
   color: #0a0c10;
@@ -64,6 +71,12 @@ button {
 
 button:hover {
   filter: brightness(1.05);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
 }
 
 input,
@@ -112,6 +125,10 @@ select {
   white-space: pre-wrap;
 }
 
+.output.small {
+  min-height: 60px;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -120,4 +137,55 @@ footer {
   margin-top: 1.5rem;
   color: var(--muted);
   text-align: center;
+}
+
+.server-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.badge,
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.65rem;
+  background: #1f2933;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.badge.success,
+.pill.success {
+  background: rgba(99, 179, 237, 0.12);
+  color: var(--accent);
+  border-color: rgba(99, 179, 237, 0.35);
+}
+
+.badge.danger,
+.pill.danger {
+  background: rgba(245, 101, 101, 0.12);
+  color: var(--danger);
+  border-color: rgba(245, 101, 101, 0.4);
+}
+
+.badge.idle,
+.pill.muted {
+  color: var(--muted);
+}
+
+.book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
