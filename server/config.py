@@ -63,9 +63,11 @@ class Settings:
             timeout = float(os.getenv("GATEWAY_REQUEST_TIMEOUT", "2.5"))
         except Exception:
             timeout = 2.5
+        cmd_sock = os.getenv("CMD_SOCK") or os.getenv("HFT_CMD_SOCK", "/tmp/hft_cmd.sock")
+        md_sock = os.getenv("MD_SOCK") or os.getenv("HFT_MD_SOCK", "/tmp/hft_md.sock")
         return Settings(
-            cmd_sock=os.getenv("HFT_CMD_SOCK", "/tmp/hft_cmd.sock"),
-            md_sock=os.getenv("HFT_MD_SOCK", "/tmp/hft_md.sock"),
+            cmd_sock=cmd_sock,
+            md_sock=md_sock,
             log_level=os.getenv("GATEWAY_LOG_LEVEL", "INFO"),
             users_store=os.getenv("GATEWAY_USERS_FILE", "./users.json"),
             admins_file=os.getenv("GATEWAY_ADMINS_FILE", "./admins.txt"),
